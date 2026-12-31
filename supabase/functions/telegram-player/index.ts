@@ -1,0 +1,154 @@
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+const encoder = new TextEncoder();
+
+function hex(buffer: ArrayBuffer) {
+  return [...new Uint8Array(buffer)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function hmac(keyBytes: Uint8Array, message: string) {
+  const key = await crypto.subtle.importKey(
+    "raw", keyBytes, { name: "HMAC", hash: "SHA-256" }, false, ["sign"],
+  );
+  return new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(message)));
+}
+
+function safeEqual(a: string, b: string) {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+async function verifyTelegramInitData(initData: string, botToken: string) {
+  const params = new URLSearchParams(initData);
+  const receivedHash = params.get("hash");
+  if (!receivedHash) throw new Error("Missing Telegram signature");
+  params.delete("hash");
+
+  const pairs = [...params.entries()].sort(([a], [b]) => a.localeCompare(b));
+  const dataCheckString = pairs.map(([key, value]) => `${key}=${value}`).join("\n");
+
+  // Telegram Mini Apps validation: secret = HMAC("WebAppData", bot_token).
+  const secret = await hmac(encoder.encode("WebAppData"), botToken);
+  const calculatedHash = hex(await crypto.subtle.sign(
+    "HMAC",
+    await crypto.subtle.importKey("raw", secret, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]),
+    encoder.encode(dataCheckString),
+  ));
+  if (!safeEqual(calculatedHash, receivedHash.toLowerCase())) {
+    throw new Error("Invalid Telegram signature");
+  }
+
+  const authDate = Number(params.get("auth_date"));
+  const now = Math.floor(Date.now() / 1000);
+  if (!Number.isFinite(authDate) || authDate > now + 300 || now - authDate > 86400) {
+    throw new Error("Telegram session expired. Reopen the Mini App.");
+  }
+  const userJson = params.get("user");
+  if (!userJson) throw new Error("Telegram user is missing");
+  const user = JSON.parse(userJson);
+  if (!Number.isSafeInteger(user.id) || user.id <= 0) throw new Error("Invalid Telegram user");
+  return user as { id: number; username?: string; first_name?: string; last_name?: string };
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (req.method !== "POST") {
+    return new Response(JSON.stringify({ error: "Method not allowed" }), {
+      status: 405, headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+
+  try {
+    const { initData, action, character } = await req.json();
+    if (typeof initData !== "string" || initData.length > 8192) {
+      return new Response(JSON.stringify({ error: "Invalid initData" }), {
+        status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const botToken = Deno.env.get("TELEGRAM_BOT_TOKEN");
+    const supabaseUrl = Deno.env.get("SUPABASE_URL");
+    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if (!botToken || !supabaseUrl || !serviceRoleKey) {
+      throw new Error("Telegram backend secrets are not configured");
+    }
+
+    const user = await verifyTelegramInitData(initData, botToken);
+    const admin = createClient(supabaseUrl, serviceRoleKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+
+    const identity = {
+      telegram_id: user.id,
+      username: user.username ?? null,
+      first_name: user.first_name ?? null,
+      last_name: user.last_name ?? null,
+    };
+
+    if (action === "load") {
+      const { data, error } = await admin.from("telegram_characters")
+        .select("x,y,hp")
+        .eq("telegram_id", user.id)
+        .maybeSingle();
+      if (error) throw error;
+      if (!data) {
+        const { error: insertError } = await admin.from("telegram_characters")
+          .insert(identity);
+        if (insertError && insertError.code !== "23505") throw insertError;
+      } else {
+        const { error: updateError } = await admin.from("telegram_characters")
+          .update({
+            username: identity.username,
+            first_name: identity.first_name,
+            last_name: identity.last_name,
+          })
+          .eq("telegram_id", user.id);
+        if (updateError) throw updateError;
+      }
+      return new Response(JSON.stringify({ user, character: data ?? null }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    if (action === "save") {
+      if (!character || !Number.isFinite(character.x) || !Number.isFinite(character.y) ||
+          !Number.isInteger(character.hp) || character.hp < 1 || character.hp > 100 ||
+          Math.abs(character.x) > 10000 || Math.abs(character.y) > 10000) {
+        return new Response(JSON.stringify({ error: "Invalid character data" }), {
+          status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      const { error } = await admin.from("telegram_characters").upsert({
+        ...identity,
+        x: character.x,
+        y: character.y,
+        hp: character.hp,
+        updated_at: new Date().toISOString(),
+      }, { onConflict: "telegram_id" });
+      if (error) throw error;
+      return new Response(JSON.stringify({ ok: true }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    return new Response(JSON.stringify({ error: "Unknown action" }), {
+      status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  } catch (error) {
+    console.error("telegram-player:", error);
+    const message = error instanceof Error ? error.message : "Internal error";
+    const status = message.includes("signature") || message.includes("Telegram user") ||
+      message.includes("auth") || message.includes("expired") ? 401 : 500;
+    return new Response(JSON.stringify({ error: message }), {
+      status, headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+});
