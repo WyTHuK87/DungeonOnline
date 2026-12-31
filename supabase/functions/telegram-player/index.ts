@@ -67,7 +67,7 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const { initData, action, character, movement, attack, cityAction: bodyCityAction } = await req.json();
+    const { initData, action, character, movement, attack, cityAction: bodyCityAction, activity: bodyActivity } = await req.json();
     if (typeof initData !== "string" || initData.length > 8192) {
       return new Response(JSON.stringify({ error: "Invalid initData" }), {
         status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -94,6 +94,33 @@ Deno.serve(async (req) => {
       first_name: user.first_name ?? null,
       last_name: user.last_name ?? null,
     };
+
+    if (action === "presence") {
+      const allowedActivities = new Set([
+        "Осматривает город", "Собирает древесину", "Добывает камень",
+        "Изучает знания", "Строит дом", "Строит библиотеку",
+        "Строит мастерскую", "Выполняет поручение",
+      ]);
+      const activity = typeof bodyActivity === "string" && allowedActivities.has(bodyActivity)
+        ? bodyActivity
+        : "Осматривает город";
+      const { error: presenceError } = await admin.from("city_presence").upsert({
+        telegram_id: user.id,
+        display_name,
+        activity,
+        last_seen: new Date().toISOString(),
+      }, { onConflict: "telegram_id" });
+      if (presenceError) throw presenceError;
+      const { data: online, error: onlineError } = await admin.from("city_presence")
+        .select("display_name,activity,last_seen")
+        .gt("last_seen", new Date(Date.now() - 60000).toISOString())
+        .order("last_seen", { ascending: false })
+        .limit(24);
+      if (onlineError) throw onlineError;
+      return new Response(JSON.stringify({ ok: true, online: online ?? [] }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
 
     if (action === "load") {
       const { data, error } = await admin.from("telegram_characters")
@@ -131,6 +158,12 @@ Deno.serve(async (req) => {
       if (eventsError) throw eventsError;
       if (leadersError) throw leadersError;
       if (personalError) throw personalError;
+      const { data: online, error: onlineError } = await admin.from("city_presence")
+        .select("display_name,activity,last_seen")
+        .gt("last_seen", new Date(Date.now() - 60000).toISOString())
+        .order("last_seen", { ascending: false })
+        .limit(24);
+      if (onlineError) throw onlineError;
       const today = new Date().toISOString().slice(0, 10);
       const { error: dailySeedError } = await admin.from("city_daily_progress")
         .upsert({ telegram_id: user.id, task_date: today }, { onConflict: "telegram_id,task_date", ignoreDuplicates: true });
@@ -139,7 +172,7 @@ Deno.serve(async (req) => {
         .select("gather_actions,buildings_built,research_actions,claimed_gather,claimed_builder,claimed_scholar")
         .eq("telegram_id", user.id).eq("task_date", today).single();
       if (dailyError) throw dailyError;
-      return new Response(JSON.stringify({ city, events: events ?? [], leaders: leaders ?? [], personal: personal ?? null, daily }), {
+      return new Response(JSON.stringify({ city, events: events ?? [], leaders: leaders ?? [], personal: personal ?? null, daily, online: online ?? [] }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
