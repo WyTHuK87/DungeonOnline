@@ -67,7 +67,7 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const { initData, action, character, movement } = await req.json();
+    const { initData, action, character, movement, attack } = await req.json();
     if (typeof initData !== "string" || initData.length > 8192) {
       return new Response(JSON.stringify({ error: "Invalid initData" }), {
         status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -114,6 +114,26 @@ Deno.serve(async (req) => {
         if (updateError) throw updateError;
       }
       return new Response(JSON.stringify({ user, character: data ?? null }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    if (action === "combat") {
+      const dx = Number(movement?.dx ?? 0);
+      const dy = Number(movement?.dy ?? 0);
+      if (!Number.isFinite(dx) || !Number.isFinite(dy) || Math.abs(dx) > 1 || Math.abs(dy) > 1) {
+        return new Response(JSON.stringify({ error: "Invalid combat input" }), {
+          status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      const { data, error } = await admin.rpc("combat_tick", {
+        p_telegram_id: user.id,
+        p_dx: dx,
+        p_dy: dy,
+        p_attack: attack === true,
+      });
+      if (error) throw error;
+      return new Response(JSON.stringify({ ok: true, world: data }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
