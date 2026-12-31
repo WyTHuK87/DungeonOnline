@@ -40,10 +40,10 @@ function setAccountStatus(message: string) {
   if (node) node.textContent = message;
 }
 
-async function telegramCloudRequest<T>(action: 'load' | 'save', character?: CloudCharacter): Promise<T | null> {
+async function telegramCloudRequest<T>(action: 'load' | 'save' | 'move', character?: CloudCharacter, movement?: { dx: number; dy: number }): Promise<T | null> {
   if (!telegramInitData) return null;
   const { data, error } = await db.functions.invoke('telegram-player', {
-    body: { initData: telegramInitData, action, character }
+    body: { initData: telegramInitData, action, character, movement }
   });
   if (error) {
     console.error('Telegram cloud request failed:', error);
@@ -123,7 +123,7 @@ const remotePlayers = new Map<string, Phaser.GameObjects.Container>();
 let worldScene: Dungeon | undefined;
 let lastSentAt = 0;
 let lastSentX = -1;
-let lastSentY = -1;
+let lastSentY = -1;\nlet lastMoveRequestAt = 0;\nlet moveRequestBusy = false;
 
 type SavedCharacter = { x: number; y: number; hp: number };
 type Monster = { body: Phaser.GameObjects.Arc; hp: number; cooldown: number; flashUntil: number };
@@ -290,6 +290,15 @@ class Dungeon extends Phaser.Scene {
     };
   }
 
+  applyServerPosition(position: CloudCharacter) {
+    this.hero.setPosition(
+      Phaser.Math.Clamp(position.x, 34, this.scale.width - 34),
+      Phaser.Math.Clamp(position.y, 55, this.scale.height - 34)
+    );
+    this.hp = Phaser.Math.Clamp(position.hp, 0, this.maxHp);
+    this.updateHud();
+  }
+
   applyCloudSave(save: CloudCharacter) {
     this.hero.setPosition(
       Phaser.Math.Clamp(save.x, 40, this.scale.width - 40),
@@ -355,6 +364,19 @@ class Dungeon extends Phaser.Scene {
       if (!this.collidesAt(this.hero.x, nextY)) this.hero.y = nextY;
     }
 
+    if (telegramUserId && cloudCharacterLoadedFor === telegramUserId &&
+        magnitude > 0 && !moveRequestBusy && Date.now() - lastMoveRequestAt >= 100) {
+      lastMoveRequestAt = Date.now();
+      moveRequestBusy = true;
+      const dx = moveX / Math.max(1, magnitude);
+      const dy = moveY / Math.max(1, magnitude);
+      void telegramCloudRequest<{ ok: boolean; character: CloudCharacter }>('move', undefined, { dx, dy })
+        .then(result => {
+          if (result?.character && worldScene) worldScene.applyServerPosition(result.character);
+        })
+        .finally(() => { moveRequestBusy = false; });
+    }
+
     if (Phaser.Input.Keyboard.JustDown(this.keys.SPACE) || this.attackRequested) this.attack();
     this.attackRequested = false;
 
@@ -389,7 +411,7 @@ class Dungeon extends Phaser.Scene {
       try {
         localStorage.setItem(SAVE_KEY, JSON.stringify(snapshot));
       } catch { /* Storage may be unavailable in private browsing. */ }
-      if (telegramUserId && cloudCharacterLoadedFor === telegramUserId) void saveCloudCharacter(telegramUserId, snapshot);
+      // Position is persisted by the server-validated movement endpoint, not client snapshots.
     }
 
     // Presence payloads carry the latest position. Throttle updates to avoid flooding Realtime.
