@@ -39,6 +39,7 @@ let currentCity: City | null = null;
 let currentDaily: DailyProgress | null = null;
 let busy = false;
 let currentActivity = 'Осматривает город';
+let selectedDistrict = 'forest';
 
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector);
 const status = (message: string, error = false) => {
@@ -66,6 +67,40 @@ function updateActionButtons(city: City) {
   });
 }
 
+
+const districts = {
+  forest: { number: '01', title: 'Старый лес', description: 'Густой лес снабжает город древесиной. Отправляйся за припасами для будущих построек.', action: 'gather_wood', button: 'Отправиться за древесиной' },
+  quarry: { number: '02', title: 'Северная каменоломня', description: 'Здесь добывают камень для домов и мастерских. Каждый запас приближает новый квартал.', action: 'gather_stone', button: 'Добыть камень' },
+  square: { number: '03', title: 'Главная площадь', description: 'Сердце города растёт вместе с его жителями. Построй новый дом и расширь площадь.', action: 'build_house', button: 'Построить жилой дом' },
+  academy: { number: '04', title: 'Квартал знаний', description: 'Библиотеки хранят открытия жителей. Здесь можно изучать новое и поднимать уровень Эверграда.', action: 'research', button: 'Начать исследование' }
+} as const;
+
+function selectDistrict(key: keyof typeof districts) {
+  selectedDistrict = key;
+  const district = districts[key];
+  document.querySelectorAll<HTMLButtonElement>('[data-district]').forEach(tile => {
+    tile.classList.toggle('selected', tile.dataset.district === key);
+    tile.setAttribute('aria-pressed', tile.dataset.district === key ? 'true' : 'false');
+  });
+  setText('district-kicker', 'РАЙОН · ' + district.number);
+  setText('district-title', district.title);
+  setText('district-description', district.description);
+  const action = $('#district-action');
+  if (action) {
+    action.textContent = district.button;
+    action.dataset.action = district.action;
+    const cost = district.action === 'build_house' ? [25,15] : district.action === 'research' ? [12,8] : [0,0];
+    action.disabled = !initData || busy || (currentCity !== null && (currentCity.wood < cost[0] || currentCity.stone < cost[1]));
+  }
+}
+
+function renderDistricts(city: City) {
+  setText('district-forest-count', city.wood + ' ед. древесины');
+  setText('district-houses-count', city.houses + ' домов');
+  setText('district-libraries-count', city.libraries + ' библиотек');
+  selectDistrict(selectedDistrict as keyof typeof districts);
+}
+
 function renderCity(city: City) {
   const previous = currentCity;
   currentCity = city;
@@ -80,6 +115,7 @@ function renderCity(city: City) {
   }
   updateActionButtons(city);
   renderCityGoals(city);
+  renderDistricts(city);
   setText('city-name', city.city_name);
   setText('city-level', city.level);
   setText('wood', city.wood);
@@ -355,7 +391,7 @@ async function performAction(action: string) {
     status(error instanceof Error ? error.message : 'Действие не выполнено', true);
   } finally {
     busy = false;
-    if (currentCity) updateActionButtons(currentCity);
+    if (currentCity) { updateActionButtons(currentCity); renderDistricts(currentCity); }
     if (currentDaily) renderDailyTasks(currentDaily);
     window.setTimeout(() => { currentActivity = 'Осматривает город'; void updatePresence(currentActivity); }, 8000);
     document.querySelector(`[data-action="${action}"]`)?.closest('.action-card')?.classList.remove('working');
@@ -376,8 +412,15 @@ if (app && initData) {
   document.querySelectorAll<HTMLButtonElement>('[data-action]').forEach(button => button.disabled = true);
 }
 
-document.querySelectorAll<HTMLButtonElement>('[data-action]').forEach(button => {
-  button.addEventListener('click', () => void performAction(button.dataset.action || ''));
+document.addEventListener('click', event => {
+  const target = event.target as HTMLElement;
+  const district = target.closest<HTMLButtonElement>('[data-district]');
+  if (district?.dataset.district && district.dataset.district in districts) {
+    selectDistrict(district.dataset.district as keyof typeof districts);
+    return;
+  }
+  const action = target.closest<HTMLButtonElement>('[data-action]');
+  if (action && !action.disabled) void performAction(action.dataset.action || '');
 });
 
 $('#daily-task-list')?.addEventListener('click', event => {
