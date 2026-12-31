@@ -20,6 +20,7 @@ type City = {
 };
 type CityEvent = { id: number; display_name: string; action: string; message: string; created_at: string };
 type Contribution = { display_name?: string; wood_gathered: number; stone_gathered: number; knowledge_added: number; buildings_built: number; total_actions: number; reputation?: number };
+type OnlinePlayer = { display_name: string; activity: string; last_seen: string };
 type DailyProgress = { gather_actions: number; buildings_built: number; research_actions: number; claimed_gather: boolean; claimed_builder: boolean; claimed_scholar: boolean };
 type TelegramUser = { id: number; username?: string; first_name?: string };
 type TelegramWebApp = {
@@ -37,6 +38,7 @@ let displayName = telegramUser?.username ? '@' + telegramUser.username : (telegr
 let currentCity: City | null = null;
 let currentDaily: DailyProgress | null = null;
 let busy = false;
+let currentActivity = 'Осматривает город';
 
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector);
 const status = (message: string, error = false) => {
@@ -65,7 +67,17 @@ function updateActionButtons(city: City) {
 }
 
 function renderCity(city: City) {
+  const previous = currentCity;
   currentCity = city;
+  for (const [id, value] of Object.entries({ wood: city.wood, stone: city.stone, knowledge: city.knowledge, population: city.population })) {
+    const node = document.getElementById(id);
+    if (node && previous && Number(previous[id as keyof City]) !== value) {
+      node.classList.remove('bump');
+      void node.offsetWidth;
+      node.classList.add('bump');
+      window.setTimeout(() => node.classList.remove('bump'), 500);
+    }
+  }
   updateActionButtons(city);
   renderCityGoals(city);
   setText('city-name', city.city_name);
@@ -97,6 +109,36 @@ function renderCityGoals(city: City) {
     setText(goal.label + '-status', goal.current >= goal.target ? 'Цель достигнута · спасибо всем жителям' : 'Общий прогресс: ' + progress + '%');
     const card = bar?.closest('.goal-card');
     card?.classList.toggle('completed', goal.current >= goal.target);
+  }
+}
+
+function renderOnline(players: OnlinePlayer[]) {
+  const list = $('#online-list');
+  if (!list) return;
+  setText('online-count', players.length + (players.length === 1 ? ' игрок' : players.length >= 2 && players.length <= 4 ? ' игрока' : ' игроков'));
+  list.replaceChildren();
+  if (!players.length) {
+    const empty = document.createElement('span');
+    empty.className = 'online-empty';
+    empty.textContent = 'Пока город просыпается…';
+    list.append(empty);
+    return;
+  }
+  for (const player of players) {
+    const item = document.createElement('div');
+    item.className = 'online-player';
+    const avatar = document.createElement('span');
+    avatar.className = 'online-avatar';
+    avatar.textContent = (player.display_name.replace(/^@/, '').trim()[0] || 'Ж').toLocaleUpperCase('ru-RU');
+    const copy = document.createElement('span');
+    copy.className = 'online-player-copy';
+    const name = document.createElement('b');
+    name.textContent = player.display_name;
+    const activity = document.createElement('small');
+    activity.textContent = player.activity;
+    copy.append(name, activity);
+    item.append(avatar, copy);
+    list.append(item);
   }
 }
 
@@ -262,14 +304,25 @@ async function request<T>(action: string, extra: Record<string, unknown> = {}): 
   return data as T;
 }
 
+async function updatePresence(activity = currentActivity) {
+  if (!initData) return;
+  try {
+    const result = await request<{ online: OnlinePlayer[] }>('presence', { activity });
+    renderOnline(result.online ?? []);
+  } catch {
+    // Presence is supplementary; heartbeat failures must not block city play.
+  }
+}
+
 async function loadCity(showNotice = false) {
   try {
-    const result = await request<{ city: City; events: CityEvent[]; leaders: Contribution[]; personal: Contribution | null; daily: DailyProgress }>('city-load');
+    const result = await request<{ city: City; events: CityEvent[]; leaders: Contribution[]; personal: Contribution | null; daily: DailyProgress; online: OnlinePlayer[] }>('city-load');
     renderCity(result.city);
     renderEvents(result.events);
     renderLeaderboard(result.leaders);
     renderPersonalStats(result.personal);
     renderDailyTasks(result.daily);
+    renderOnline(result.online ?? []);
     if (showNotice) status('Общий мир синхронизирован');
   } catch (error) {
     status(error instanceof Error ? error.message : 'Не удалось загрузить город', true);
@@ -288,6 +341,9 @@ const actionLabels: Record<string, string> = {
 async function performAction(action: string) {
   if (busy || !initData) return;
   busy = true;
+  currentActivity = ({ gather_wood: 'Собирает древесину', gather_stone: 'Добывает камень', research: 'Изучает знания', build_house: 'Строит дом', build_library: 'Строит библиотеку', build_workshop: 'Строит мастерскую' } as Record<string,string>)[action] || 'В городе';
+  void updatePresence(currentActivity);
+  document.querySelector(`[data-action="${action}"]`)?.closest('.action-card')?.classList.add('working');
   document.querySelectorAll<HTMLButtonElement>('[data-action]').forEach(button => button.disabled = true);
   status('Вносим изменения в общий город…');
   try {
@@ -301,6 +357,8 @@ async function performAction(action: string) {
     busy = false;
     if (currentCity) updateActionButtons(currentCity);
     if (currentDaily) renderDailyTasks(currentDaily);
+    window.setTimeout(() => { currentActivity = 'Осматривает город'; void updatePresence(currentActivity); }, 8000);
+    document.querySelector(`[data-action="${action}"]`)?.closest('.action-card')?.classList.remove('working');
   }
 }
 
@@ -331,6 +389,8 @@ $('#daily-task-list')?.addEventListener('click', event => {
 async function claimDailyTask(taskKey: string) {
   if (busy || !initData) return;
   busy = true;
+  currentActivity = 'Выполняет поручение';
+  void updatePresence(currentActivity);
   status('Получаем награду за поручение…');
   try {
     await request<{ ok: boolean; city: City }>('claim-daily', { cityAction: taskKey });
@@ -340,6 +400,8 @@ async function claimDailyTask(taskKey: string) {
     status(error instanceof Error ? error.message : 'Не удалось получить награду', true);
   } finally {
     busy = false;
+    currentActivity = 'Осматривает город';
+    void updatePresence(currentActivity);
     await loadCity();
   }
 }
@@ -348,6 +410,8 @@ $('#refresh')?.addEventListener('click', () => void loadCity(true));
 
 if (initData) {
   void loadCity();
+  void updatePresence(currentActivity);
+  window.setInterval(() => { void updatePresence(currentActivity); }, 20000);
   db.channel('evergrad-city')
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'city_events' }, () => {
       void loadCity();
