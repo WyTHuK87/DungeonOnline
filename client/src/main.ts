@@ -52,6 +52,7 @@ function setText(id: string, value: string | number) {
 
 function renderCity(city: City) {
   currentCity = city;
+  renderCityGoals(city);
   setText('city-name', city.city_name);
   setText('city-level', city.level);
   setText('wood', city.wood);
@@ -65,6 +66,23 @@ function renderCity(city: City) {
   const bar = $('#research-progress');
   if (bar) bar.style.width = (progress / 50 * 100) + '%';
   setText('research-label', progress + ' / 50 знаний до следующего уровня');
+}
+
+function renderCityGoals(city: City) {
+  const goals = [
+    { key: 'level', current: city.knowledge, target: 50, label: 'goal-level' },
+    { key: 'houses', current: city.houses, target: 3, label: 'goal-houses' },
+    { key: 'libraries', current: city.libraries, target: 2, label: 'goal-libraries' }
+  ];
+  for (const goal of goals) {
+    const progress = Math.min(100, Math.round(goal.current / goal.target * 100));
+    const bar = document.getElementById(goal.label + '-bar');
+    if (bar) bar.style.width = progress + '%';
+    setText(goal.label + '-value', goal.current + ' / ' + goal.target);
+    setText(goal.label + '-status', goal.current >= goal.target ? 'Цель достигнута · спасибо всем жителям' : 'Общий прогресс: ' + progress + '%');
+    const card = bar?.closest('.goal-card');
+    card?.classList.toggle('completed', goal.current >= goal.target);
+  }
 }
 
 function renderLeaderboard(entries: Contribution[]) {
