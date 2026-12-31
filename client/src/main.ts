@@ -9,6 +9,122 @@ const SUPABASE_URL = env.VITE_SUPABASE_URL || 'https://qsasjcaeuqehrnvmtntw.supa
 const SUPABASE_KEY = env.VITE_SUPABASE_ANON_KEY || 'sb_publishable_SDSPoD8bd3OoqL2VopAR9g_Lz37JIN1';
 const db = createClient(SUPABASE_URL, SUPABASE_KEY);
 
+type CloudCharacter = { x: number; y: number; hp: number };
+let activeUserId: string | null = null;
+let cloudSaveBusy = false;
+let cloudSaveQueued: CloudCharacter | null = null;
+
+async function loadCloudCharacter(userId: string) {
+  const { data, error } = await db.from('character_saves')
+    .select('x,y,hp')
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (error) {
+    setAccountStatus('Облачное сохранение недоступно. Проверьте SQL и RLS.');
+    console.error('Cloud character load failed:', error);
+    return;
+  }
+  if (data && worldScene) {
+    worldScene.applyCloudSave(data as CloudCharacter);
+    setAccountStatus('Персонаж загружен из облака');
+  } else {
+    setAccountStatus('Новый персонаж. Прогресс будет сохранён в облако');
+    if (worldScene) void saveCloudCharacter(userId, worldScene.getSaveData());
+  }
+}
+
+async function saveCloudCharacter(userId: string, character: CloudCharacter) {
+  cloudSaveQueued = character;
+  if (cloudSaveBusy) return;
+  cloudSaveBusy = true;
+  try {
+    while (cloudSaveQueued) {
+      const current = cloudSaveQueued;
+      cloudSaveQueued = null;
+      const { error } = await db.from('character_saves').upsert({
+        user_id: userId,
+        x: current.x,
+        y: current.y,
+        hp: current.hp,
+        updated_at: new Date().toISOString()
+      }, { onConflict: 'user_id' });
+      if (error) {
+        setAccountStatus('Ошибка облачного сохранения');
+        console.error('Cloud character save failed:', error);
+        break;
+      }
+      setAccountStatus('Облачное сохранение включено');
+    }
+  } finally {
+    cloudSaveBusy = false;
+  }
+}
+
+function setAccountStatus(message: string) {
+  const node = document.querySelector<HTMLElement>('#account-status');
+  if (node) node.textContent = message;
+}
+
+async function handleAccountForm(event: SubmitEvent) {
+  event.preventDefault();
+  const form = event.currentTarget as HTMLFormElement;
+  const data = new FormData(form);
+  const email = String(data.get('email') || '').trim();
+  const password = String(data.get('password') || '');
+  const action = (event.submitter as HTMLButtonElement | null)?.value;
+  if (!email || password.length < 8) {
+    setAccountStatus('Введите email и пароль минимум из 8 символов');
+    return;
+  }
+  const buttons = form.querySelectorAll<HTMLButtonElement>('button');
+  buttons.forEach(button => button.disabled = true);
+  try {
+    const result = action === 'signup'
+      ? await db.auth.signUp({ email, password })
+      : await db.auth.signInWithPassword({ email, password });
+    if (result.error) throw result.error;
+    if (result.data.user && !result.data.session && action === 'signup') {
+      setAccountStatus('Проверьте почту и подтвердите регистрацию');
+    } else {
+      setAccountStatus('Аккаунт подключён');
+    }
+  } catch (error) {
+    setAccountStatus(error instanceof Error ? error.message : 'Не удалось подключить аккаунт');
+  } finally {
+    buttons.forEach(button => button.disabled = false);
+  }
+}
+
+function setupAccount() {
+  const form = document.querySelector<HTMLFormElement>('#account-form');
+  form?.addEventListener('submit', event => void handleAccountForm(event));
+  document.querySelector<HTMLButtonElement>('#signout')?.addEventListener('click', async () => {
+    const { error } = await db.auth.signOut();
+    if (error) setAccountStatus('Не удалось выйти из аккаунта');
+  });
+  void db.auth.getSession().then(({ data }) => {
+    activeUserId = data.session?.user.id ?? null;
+    if (activeUserId) {
+      setAccountStatus('Выполняется загрузка персонажа…');
+      void loadCloudCharacter(activeUserId);
+    } else {
+      setAccountStatus('Войдите или зарегистрируйтесь для облачного сохранения');
+    }
+  });
+  db.auth.onAuthStateChange((_event, session) => {
+    const nextUserId = session?.user.id ?? null;
+    if (nextUserId === activeUserId) return;
+    activeUserId = nextUserId;
+    if (nextUserId) {
+      setAccountStatus('Выполняется загрузка персонажа…');
+      window.setTimeout(() => void loadCloudCharacter(nextUserId), 0);
+    } else {
+      setAccountStatus('Вы вышли. Локальное сохранение продолжает работать');
+    }
+  });
+}
+
+
 type PresencePlayer = {
   player_id: string;
   name: string;
@@ -175,6 +291,24 @@ class Dungeon extends Phaser.Scene {
     );
   }
 
+  getSaveData(): CloudCharacter {
+    return {
+      x: Math.round(this.hero.x),
+      y: Math.round(this.hero.y),
+      hp: this.hp
+    };
+  }
+
+  applyCloudSave(save: CloudCharacter) {
+    this.hero.setPosition(
+      Phaser.Math.Clamp(save.x, 40, this.scale.width - 40),
+      Phaser.Math.Clamp(save.y, 60, this.scale.height - 40)
+    );
+    this.hp = Phaser.Math.Clamp(save.hp, 1, this.maxHp);
+    this.updateHud();
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(this.getSaveData())); } catch { /* Optional local cache. */ }
+  }
+
   updateHud() {
     if (this.healthText) this.healthText.textContent = this.hp + ' / ' + this.maxHp;
     if (this.healthBar) this.healthBar.style.width = (this.hp / this.maxHp * 100) + '%';
@@ -260,11 +394,11 @@ class Dungeon extends Phaser.Scene {
 
     if (now - this.lastSaveAt > 1000) {
       this.lastSaveAt = now;
+      const snapshot = this.getSaveData();
       try {
-        localStorage.setItem(SAVE_KEY, JSON.stringify({
-          x: Math.round(this.hero.x), y: Math.round(this.hero.y), hp: this.hp
-        }));
+        localStorage.setItem(SAVE_KEY, JSON.stringify(snapshot));
       } catch { /* Storage may be unavailable in private browsing. */ }
+      if (activeUserId) void saveCloudCharacter(activeUserId, snapshot);
     }
 
     // Presence payloads carry the latest position. Throttle updates to avoid flooding Realtime.
@@ -309,6 +443,8 @@ class Dungeon extends Phaser.Scene {
     remotePlayers.delete(id);
   }
 }
+setupAccount();
+
 new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game',
