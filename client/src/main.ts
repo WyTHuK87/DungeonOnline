@@ -23,6 +23,11 @@ let lastSentAt = 0;
 let lastSentX = -1;
 let lastSentY = -1;
 
+type SavedCharacter = { x: number; y: number; hp: number };
+type Monster = { body: Phaser.GameObjects.Arc; hp: number; cooldown: number; flashUntil: number };
+
+const SAVE_KEY = 'dungeononline.character.v1';
+
 class Dungeon extends Phaser.Scene {
   hero!: Phaser.GameObjects.Arc;
   keys!: Record<string, Phaser.Input.Keyboard.Key>;
@@ -31,6 +36,17 @@ class Dungeon extends Phaser.Scene {
   joystickPointer: Phaser.Input.Pointer | null = null;
   joystickBase!: Phaser.GameObjects.Arc;
   joystickKnob!: Phaser.GameObjects.Arc;
+  attackButton!: Phaser.GameObjects.Container;
+  attackRequested = false;
+  obstacles: Phaser.Geom.Rectangle[] = [];
+  monsters: Monster[] = [];
+  hp = 100;
+  readonly maxHp = 100;
+  lastDamageAt = 0;
+  lastSaveAt = 0;
+  monsterCountText?: HTMLElement;
+  healthText?: HTMLElement;
+  healthBar?: HTMLElement;
 
   create() {
     worldScene = this;
@@ -42,25 +58,61 @@ class Dungeon extends Phaser.Scene {
         this.add.rectangle(x, y, 43, 43, 0x292536).setStrokeStyle(1, 0x393348);
       }
     }
+
+    // Solid dungeon walls and pillars.
     this.add.rectangle(w / 2, 18, w, 24, 0x55485e);
     this.add.rectangle(w / 2, h - 18, w, 24, 0x55485e);
     this.add.rectangle(18, h / 2, 24, h, 0x55485e);
     this.add.rectangle(w - 18, h / 2, 24, h, 0x55485e);
     this.add.rectangle(w * 0.3, h * 0.3, 120, 22, 0x51465b);
     this.add.rectangle(w * 0.6, h * 0.58, 24, 130, 0x51465b);
+    this.obstacles = [
+      new Phaser.Geom.Rectangle(w * 0.3 - 60, h * 0.3 - 11, 120, 22),
+      new Phaser.Geom.Rectangle(w * 0.6 - 12, h * 0.58 - 65, 24, 130)
+    ];
+
     this.add.circle(w * 0.8, h * 0.25, 28, 0x7546a4).setStrokeStyle(4, 0xc59ae8);
     this.add.text(w * 0.8, h * 0.25, '✦', { fontSize: '25px' }).setOrigin(0.5);
     this.add.text(35, 35, 'ЗАБЫТЫЕ КАТАКОМБЫ', {
       fontSize: '14px', color: '#e4d4b8', fontStyle: 'bold'
     });
-    this.hero = this.add.circle(w * 0.48, h * 0.5, 14, 0xd7b27c).setStrokeStyle(4, 0x526783);
-    this.add.arc(w * 0.48, h * 0.5 - 5, 14, 180, 360, false, 0x526783)
-      .setStrokeStyle(5, 0xa9c4df);
-    this.cursors = this.input.keyboard!.createCursorKeys();
-    this.keys = this.input.keyboard!.addKeys('W,A,S,D') as Record<string, Phaser.Input.Keyboard.Key>;
 
-    // On-screen joystick for touch devices. It lives inside the game canvas,
-    // so it scales together with the world on phones and tablets.
+    let saved: SavedCharacter | null = null;
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<SavedCharacter>;
+        if (Number.isFinite(parsed.x) && Number.isFinite(parsed.y) && Number.isFinite(parsed.hp)) {
+          saved = { x: parsed.x!, y: parsed.y!, hp: Phaser.Math.Clamp(parsed.hp!, 1, this.maxHp) };
+        }
+      }
+    } catch { /* Ignore damaged local save and start a fresh character. */ }
+
+    const spawnX = w * 0.48;
+    const spawnY = h * 0.5;
+    this.hero = this.add.circle(
+      saved ? Phaser.Math.Clamp(saved.x, 40, w - 40) : spawnX,
+      saved ? Phaser.Math.Clamp(saved.y, 60, h - 40) : spawnY,
+      14, 0xd7b27c
+    ).setStrokeStyle(4, 0x526783).setDepth(20);
+    this.hp = saved?.hp ?? this.maxHp;
+    this.add.arc(this.hero.x, this.hero.y - 5, 14, 180, 360, false, 0x526783)
+      .setStrokeStyle(5, 0xa9c4df).setDepth(21);
+
+    this.cursors = this.input.keyboard!.createCursorKeys();
+    this.keys = this.input.keyboard!.addKeys('W,A,S,D,SPACE') as Record<string, Phaser.Input.Keyboard.Key>;
+
+    // Three dungeon creatures patrol until the player comes close.
+    this.spawnMonster(w * 0.25, h * 0.24);
+    this.spawnMonster(w * 0.72, h * 0.72);
+    this.spawnMonster(w * 0.82, h * 0.42);
+
+    this.healthText = document.querySelector<HTMLElement>('#health-text') ?? undefined;
+    this.healthBar = document.querySelector<HTMLElement>('#health-bar') ?? undefined;
+    this.monsterCountText = document.querySelector<HTMLElement>('#monsters') ?? undefined;
+    this.updateHud();
+
+    // Touch joystick.
     const stickX = 92;
     const stickY = h - 92;
     this.joystickBase = this.add.circle(stickX, stickY, 48, 0xaaa0bd, 0.22)
@@ -68,25 +120,28 @@ class Dungeon extends Phaser.Scene {
     this.joystickKnob = this.add.circle(stickX, stickY, 21, 0xd8c8ed, 0.72)
       .setStrokeStyle(2, 0xffffff, 0.8).setDepth(1001);
 
+    // Touch attack button on the opposite side.
+    const attackX = w - 92;
+    const attackY = h - 92;
+    const attackCircle = this.add.circle(0, 0, 43, 0xa64f61, 0.82).setStrokeStyle(3, 0xf0bdc7);
+    const attackIcon = this.add.text(0, -1, '⚔', { fontSize: '30px', color: '#fff0e8' }).setOrigin(0.5);
+    this.attackButton = this.add.container(attackX, attackY, [attackCircle, attackIcon]).setDepth(1002);
+
     const moveStick = (pointer: Phaser.Input.Pointer) => {
       const dx = pointer.x - stickX;
       const dy = pointer.y - stickY;
       const distance = Math.min(42, Math.hypot(dx, dy));
       const angle = Math.atan2(dy, dx);
-      this.joystickKnob.setPosition(
-        stickX + Math.cos(angle) * distance,
-        stickY + Math.sin(angle) * distance
-      );
-      this.joystickVector.set(
-        Math.cos(angle) * distance / 42,
-        Math.sin(angle) * distance / 42
-      );
+      this.joystickKnob.setPosition(stickX + Math.cos(angle) * distance, stickY + Math.sin(angle) * distance);
+      this.joystickVector.set(Math.cos(angle) * distance / 42, Math.sin(angle) * distance / 42);
     };
-
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
       if (pointer.x < this.scale.width * 0.48 && pointer.y > this.scale.height * 0.48) {
         this.joystickPointer = pointer;
         moveStick(pointer);
+      } else if (pointer.x > this.scale.width * 0.72 && pointer.y > this.scale.height * 0.68) {
+        this.attackRequested = true;
+        this.attackButton.setScale(0.9);
       }
     });
     this.input.on('pointermove', (pointer: Phaser.Input.Pointer) => {
@@ -98,10 +153,64 @@ class Dungeon extends Phaser.Scene {
         this.joystickVector.set(0, 0);
         this.joystickKnob.setPosition(stickX, stickY);
       }
+      if (pointer.x > this.scale.width * 0.72 && pointer.y > this.scale.height * 0.68) {
+        this.attackButton.setScale(1);
+      }
     };
     this.input.on('pointerup', releaseStick);
     this.input.on('pointerupoutside', releaseStick);
   }
+
+  spawnMonster(x: number, y: number) {
+    const body = this.add.circle(x, y, 15, 0x8c526e).setStrokeStyle(3, 0xe59bb4).setDepth(15);
+    this.add.circle(x - 5, y - 2, 2, 0xffe6ed).setDepth(16);
+    this.add.circle(x + 5, y - 2, 2, 0xffe6ed).setDepth(16);
+    this.monsters.push({ body, hp: 3, cooldown: 0, flashUntil: 0 });
+  }
+
+  collidesAt(x: number, y: number) {
+    const radius = 14;
+    return this.obstacles.some(rect =>
+      Phaser.Geom.Intersects.CircleToRectangle(new Phaser.Geom.Circle(x, y, radius), rect)
+    );
+  }
+
+  updateHud() {
+    if (this.healthText) this.healthText.textContent = this.hp + ' / ' + this.maxHp;
+    if (this.healthBar) this.healthBar.style.width = (this.hp / this.maxHp * 100) + '%';
+    if (this.monsterCountText) this.monsterCountText.textContent = String(this.monsters.length);
+  }
+
+  attack() {
+    const now = this.time.now;
+    if (now < this.lastAttackAt + 420) return;
+    this.lastAttackAt = now;
+    this.attackButton?.setScale(0.92);
+    this.time.delayedCall(100, () => this.attackButton?.setScale(1));
+    let target: Monster | undefined;
+    let bestDistance = 76;
+    for (const monster of this.monsters) {
+      const distance = Phaser.Math.Distance.Between(this.hero.x, this.hero.y, monster.body.x, monster.body.y);
+      if (distance < bestDistance) {
+        target = monster;
+        bestDistance = distance;
+      }
+    }
+    if (!target) return;
+    target.hp -= 1;
+    target.body.setFillStyle(0xd9a0b7);
+    this.time.delayedCall(110, () => {
+      if (target && target.body.active) target.body.setFillStyle(0x8c526e);
+    });
+    if (target.hp <= 0) {
+      const index = this.monsters.indexOf(target);
+      if (index >= 0) this.monsters.splice(index, 1);
+      target.body.destroy();
+      this.updateHud();
+    }
+  }
+
+  lastAttackAt = 0;
 
   update() {
     const speed = 3;
@@ -113,24 +222,60 @@ class Dungeon extends Phaser.Scene {
     const moveY = keyboardY || this.joystickVector.y;
     const magnitude = Math.hypot(moveX, moveY);
     if (magnitude > 0) {
-      this.hero.x += moveX / Math.max(1, magnitude) * speed;
-      this.hero.y += moveY / Math.max(1, magnitude) * speed;
+      const dx = moveX / Math.max(1, magnitude) * speed;
+      const dy = moveY / Math.max(1, magnitude) * speed;
+      const nextX = Phaser.Math.Clamp(this.hero.x + dx, 34, this.scale.width - 34);
+      const nextY = Phaser.Math.Clamp(this.hero.y + dy, 55, this.scale.height - 34);
+      if (!this.collidesAt(nextX, this.hero.y)) this.hero.x = nextX;
+      if (!this.collidesAt(this.hero.x, nextY)) this.hero.y = nextY;
     }
-    this.hero.x = Phaser.Math.Clamp(this.hero.x, 34, this.scale.width - 34);
-    this.hero.y = Phaser.Math.Clamp(this.hero.y, 55, this.scale.height - 34);
+
+    if (Phaser.Input.Keyboard.JustDown(this.keys.SPACE) || this.attackRequested) this.attack();
+    this.attackRequested = false;
+
+    const now = this.time.now;
+    for (const monster of [...this.monsters]) {
+      const distance = Phaser.Math.Distance.Between(this.hero.x, this.hero.y, monster.body.x, monster.body.y);
+      if (distance < 250 && distance > 1) {
+        const dx = (this.hero.x - monster.body.x) / distance * 0.75;
+        const dy = (this.hero.y - monster.body.y) / distance * 0.75;
+        const nextX = monster.body.x + dx;
+        const nextY = monster.body.y + dy;
+        if (!this.collidesAt(nextX, monster.body.y)) monster.body.x = nextX;
+        if (!this.collidesAt(monster.body.x, nextY)) monster.body.y = nextY;
+      }
+      if (distance < 27 && now - this.lastDamageAt > 850) {
+        this.hp = Math.max(0, this.hp - 10);
+        this.lastDamageAt = now;
+        this.updateHud();
+        this.cameras.main.shake(100, 0.003);
+        if (this.hp <= 0) {
+          this.hp = this.maxHp;
+          this.hero.setPosition(this.scale.width * 0.48, this.scale.height * 0.5);
+          this.cameras.main.flash(250, 150, 40, 55);
+          this.updateHud();
+        }
+      }
+    }
+
+    if (now - this.lastSaveAt > 1000) {
+      this.lastSaveAt = now;
+      try {
+        localStorage.setItem(SAVE_KEY, JSON.stringify({
+          x: Math.round(this.hero.x), y: Math.round(this.hero.y), hp: this.hp
+        }));
+      } catch { /* Storage may be unavailable in private browsing. */ }
+    }
 
     // Presence payloads carry the latest position. Throttle updates to avoid flooding Realtime.
-    const now = Date.now();
     const moved = Math.abs(this.hero.x - lastSentX) + Math.abs(this.hero.y - lastSentY) >= 2;
-    if (moved && now - lastSentAt >= 80 && world.state === 'joined') {
-      lastSentAt = now;
+    if (moved && Date.now() - lastSentAt >= 80 && world.state === 'joined') {
+      lastSentAt = Date.now();
       lastSentX = this.hero.x;
       lastSentY = this.hero.y;
       void world.track({
-        player_id: playerId,
-        name: 'Путник',
-        x: Math.round(this.hero.x),
-        y: Math.round(this.hero.y),
+        player_id: playerId, name: 'Путник',
+        x: Math.round(this.hero.x), y: Math.round(this.hero.y),
         updated_at: new Date().toISOString()
       });
     }
@@ -154,8 +299,7 @@ class Dungeon extends Phaser.Scene {
         targets: avatar,
         x: Phaser.Math.Clamp(player.x, 34, this.scale.width - 34),
         y: Phaser.Math.Clamp(player.y, 55, this.scale.height - 34),
-        duration: 90,
-        ease: 'Linear'
+        duration: 90, ease: 'Linear'
       });
     }
   }
@@ -165,7 +309,6 @@ class Dungeon extends Phaser.Scene {
     remotePlayers.delete(id);
   }
 }
-
 new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game',
@@ -208,8 +351,8 @@ world
       await world.track({
         player_id: playerId,
         name: 'Путник',
-        x: 432,
-        y: 300,
+        x: Math.round(worldScene?.hero.x ?? 432),
+        y: Math.round(worldScene?.hero.y ?? 300),
         joined_at: new Date().toISOString()
       });
       syncRemotePlayers();
