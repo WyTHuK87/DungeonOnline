@@ -124,14 +124,22 @@ Deno.serve(async (req) => {
       const [{ data: city, error: cityError }, { data: events, error: eventsError }, { data: leaders, error: leadersError }, { data: personal, error: personalError }] = await Promise.all([
         admin.from("city_state").select("city_name,wood,stone,knowledge,population,houses,libraries,workshops,level,updated_at").eq("id", 1).single(),
         admin.from("city_events").select("id,display_name,action,message,created_at").order("created_at", { ascending: false }).limit(15),
-        admin.from("city_contributions").select("display_name,wood_gathered,stone_gathered,knowledge_added,buildings_built,total_actions").order("total_actions", { ascending: false }).order("updated_at", { ascending: false }).limit(10),
-        admin.from("city_contributions").select("wood_gathered,stone_gathered,knowledge_added,buildings_built,total_actions").eq("telegram_id", user.id).maybeSingle(),
+        admin.from("city_contributions").select("display_name,wood_gathered,stone_gathered,knowledge_added,buildings_built,total_actions,reputation").order("reputation", { ascending: false }).order("total_actions", { ascending: false }).limit(10),
+        admin.from("city_contributions").select("wood_gathered,stone_gathered,knowledge_added,buildings_built,total_actions,reputation").eq("telegram_id", user.id).maybeSingle(),
       ]);
       if (cityError) throw cityError;
       if (eventsError) throw eventsError;
       if (leadersError) throw leadersError;
       if (personalError) throw personalError;
-      return new Response(JSON.stringify({ city, events: events ?? [], leaders: leaders ?? [], personal: personal ?? null }), {
+      const today = new Date().toISOString().slice(0, 10);
+      const { error: dailySeedError } = await admin.from("city_daily_progress")
+        .upsert({ telegram_id: user.id, task_date: today }, { onConflict: "telegram_id,task_date", ignoreDuplicates: true });
+      if (dailySeedError) throw dailySeedError;
+      const { data: daily, error: dailyError } = await admin.from("city_daily_progress")
+        .select("gather_actions,buildings_built,research_actions,claimed_gather,claimed_builder,claimed_scholar")
+        .eq("telegram_id", user.id).eq("task_date", today).single();
+      if (dailyError) throw dailyError;
+      return new Response(JSON.stringify({ city, events: events ?? [], leaders: leaders ?? [], personal: personal ?? null, daily }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
@@ -147,6 +155,24 @@ Deno.serve(async (req) => {
         p_telegram_id: user.id,
         p_display_name: displayName,
         p_action: cityAction,
+      });
+      if (error) throw error;
+      return new Response(JSON.stringify({ ok: true, city }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    if (action === "claim-daily") {
+      const taskKey = typeof bodyCityAction === "string" ? bodyCityAction : "";
+      if (!["gather", "builder", "scholar"].includes(taskKey)) {
+        return new Response(JSON.stringify({ error: "Некорректное ежедневное поручение" }), {
+          status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      const { data: city, error } = await admin.rpc("claim_city_daily_task", {
+        p_telegram_id: user.id,
+        p_display_name: displayName,
+        p_task_key: taskKey,
       });
       if (error) throw error;
       return new Response(JSON.stringify({ ok: true, city }), {
