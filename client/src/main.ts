@@ -9,7 +9,9 @@ const SUPABASE_URL = env.VITE_SUPABASE_URL || 'https://qsasjcaeuqehrnvmtntw.supa
 const SUPABASE_KEY = env.VITE_SUPABASE_ANON_KEY || 'sb_publishable_SDSPoD8bd3OoqL2VopAR9g_Lz37JIN1';
 const db = createClient(SUPABASE_URL, SUPABASE_KEY);
 
+type ServerMonsterState = { id: number; x: number; y: number; hp: number };
 type CloudCharacter = { x: number; y: number; hp: number };
+type CloudWorldState = CloudCharacter & { monsters: ServerMonsterState[] };
 type TelegramWebAppUser = {
   id: number;
   username?: string;
@@ -40,10 +42,10 @@ function setAccountStatus(message: string) {
   if (node) node.textContent = message;
 }
 
-async function telegramCloudRequest<T>(action: 'load' | 'save' | 'move', character?: CloudCharacter, movement?: { dx: number; dy: number }): Promise<T | null> {
+async function telegramCloudRequest<T>(action: 'load' | 'save' | 'move' | 'combat', character?: CloudCharacter, movement?: { dx: number; dy: number }, attack = false): Promise<T | null> {
   if (!telegramInitData) return null;
   const { data, error } = await db.functions.invoke('telegram-player', {
-    body: { initData: telegramInitData, action, character, movement }
+    body: { initData: telegramInitData, action, character, movement, attack }
   });
   if (error) {
     console.error('Telegram cloud request failed:', error);
@@ -293,6 +295,18 @@ class Dungeon extends Phaser.Scene {
     };
   }
 
+  applyServerWorldState(state: CloudWorldState) {
+    this.applyServerPosition(state);
+    for (const monsterState of state.monsters ?? []) {
+      const monster = this.monsters[monsterState.id - 1];
+      if (!monster) continue;
+      monster.hp = monsterState.hp;
+      monster.body.setPosition(monsterState.x, monsterState.y);
+      monster.body.setAlpha(monsterState.hp > 0 ? 1 : 0.18);
+      monster.body.setFillStyle(monsterState.hp > 0 ? 0x8c526e : 0x393348);
+    }
+  }
+
   applyServerPosition(position: CloudCharacter) {
     serverPosition = position;
     this.hero.setPosition(
@@ -360,7 +374,8 @@ class Dungeon extends Phaser.Scene {
     const moveX = keyboardX || this.joystickVector.x;
     const moveY = keyboardY || this.joystickVector.y;
     const magnitude = Math.hypot(moveX, moveY);
-    if (magnitude > 0) {
+    const serverControlled = Boolean(telegramUserId && cloudCharacterLoadedFor === telegramUserId);
+    if (!serverControlled && magnitude > 0) {
       const dx = moveX / Math.max(1, magnitude) * speed;
       const dy = moveY / Math.max(1, magnitude) * speed;
       const nextX = Phaser.Math.Clamp(this.hero.x + dx, 34, this.scale.width - 34);
@@ -369,24 +384,24 @@ class Dungeon extends Phaser.Scene {
       if (!this.collidesAt(this.hero.x, nextY)) this.hero.y = nextY;
     }
 
-    if (telegramUserId && cloudCharacterLoadedFor === telegramUserId &&
-        magnitude > 0 && !moveRequestBusy && Date.now() - lastMoveRequestAt >= 100) {
+    const attackNow = Phaser.Input.Keyboard.JustDown(this.keys.SPACE) || this.attackRequested;
+    this.attackRequested = false;
+    if (serverControlled && !moveRequestBusy && Date.now() - lastMoveRequestAt >= 120) {
       lastMoveRequestAt = Date.now();
       moveRequestBusy = true;
-      const dx = moveX / Math.max(1, magnitude);
-      const dy = moveY / Math.max(1, magnitude);
-      void telegramCloudRequest<{ ok: boolean; character: CloudCharacter }>('move', undefined, { dx, dy })
+      const dx = magnitude > 0 ? moveX / Math.max(1, magnitude) : 0;
+      const dy = magnitude > 0 ? moveY / Math.max(1, magnitude) : 0;
+      void telegramCloudRequest<{ ok: boolean; world: CloudWorldState }>('combat', undefined, { dx, dy }, attackNow)
         .then(result => {
-          if (result?.character && worldScene) worldScene.applyServerPosition(result.character);
+          if (result?.world && worldScene) worldScene.applyServerWorldState(result.world);
         })
         .finally(() => { moveRequestBusy = false; });
+    } else if (!serverControlled && attackNow) {
+      this.attack();
     }
 
-    if (Phaser.Input.Keyboard.JustDown(this.keys.SPACE) || this.attackRequested) this.attack();
-    this.attackRequested = false;
-
     const now = this.time.now;
-    for (const monster of [...this.monsters]) {
+    if (!serverControlled) for (const monster of [...this.monsters]) {
       const distance = Phaser.Math.Distance.Between(this.hero.x, this.hero.y, monster.body.x, monster.body.y);
       if (distance < 250 && distance > 1) {
         const dx = (this.hero.x - monster.body.x) / distance * 0.75;
