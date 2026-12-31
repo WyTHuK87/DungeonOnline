@@ -123,7 +123,9 @@ const remotePlayers = new Map<string, Phaser.GameObjects.Container>();
 let worldScene: Dungeon | undefined;
 let lastSentAt = 0;
 let lastSentX = -1;
-let lastSentY = -1;\nlet lastMoveRequestAt = 0;\nlet moveRequestBusy = false;
+let lastSentY = -1;
+let lastMoveRequestAt = 0;
+let moveRequestBusy = false;
 
 type SavedCharacter = { x: number; y: number; hp: number };
 type Monster = { body: Phaser.GameObjects.Arc; hp: number; cooldown: number; flashUntil: number };
