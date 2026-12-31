@@ -52,8 +52,21 @@ function setText(id: string, value: string | number) {
   if (node) node.textContent = String(value);
 }
 
+function updateActionButtons(city: City) {
+  document.querySelectorAll<HTMLButtonElement>('[data-action]').forEach(button => {
+    const woodCost = Number(button.dataset.wood || 0);
+    const stoneCost = Number(button.dataset.stone || 0);
+    const enough = city.wood >= woodCost && city.stone >= stoneCost;
+    button.disabled = !initData || !enough || busy;
+    button.title = !initData
+      ? 'Доступно в Telegram'
+      : enough ? 'Действие доступно' : 'Недостаточно ресурсов города';
+  });
+}
+
 function renderCity(city: City) {
   currentCity = city;
+  updateActionButtons(city);
   renderCityGoals(city);
   setText('city-name', city.city_name);
   setText('city-level', city.level);
@@ -286,7 +299,7 @@ async function performAction(action: string) {
     status(error instanceof Error ? error.message : 'Действие не выполнено', true);
   } finally {
     busy = false;
-    document.querySelectorAll<HTMLButtonElement>('[data-action]').forEach(button => button.disabled = !initData);
+    if (currentCity) updateActionButtons(currentCity);
     if (currentDaily) renderDailyTasks(currentDaily);
   }
 }
