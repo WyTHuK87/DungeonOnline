@@ -29,3 +29,12 @@ npm run build
 ```
 
 Telegram bot setup is intentionally separate from the client: create a bot with BotFather and set its Mini App URL to the deployed Pages URL. Do not commit bot tokens.
+
+
+## Player accounts and cloud saves
+
+The client includes email/password registration and login through Supabase Auth. Character position and health are stored in `public.character_saves`; row-level security restricts each account to its own save. Local browser storage remains as a fallback/cache.
+
+After updating this repository, run the **full** `supabase/schema.sql` in the Supabase SQL Editor to create the character-save table and policies. In Supabase Authentication settings, enable Email sign-ups and choose whether email confirmation is required. Do not disable RLS or add public write policies to `character_saves`.
+
+The current save stores position and health only. Combat progression, inventory, and authoritative anti-cheat validation are not yet persisted/server-enforced.
