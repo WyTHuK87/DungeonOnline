@@ -86,7 +86,9 @@ Deno.serve(async (req) => {
       auth: { persistSession: false, autoRefreshToken: false },
     });
 
-    const displayName = user.username ? "@" + user.username : (user.first_name || "Житель");\n\n    const identity = {
+    const displayName = user.username ? "@" + user.username : (user.first_name || "Житель");
+
+    const identity = {
       telegram_id: user.id,
       username: user.username ?? null,
       first_name: user.first_name ?? null,
