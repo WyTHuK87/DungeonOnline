@@ -131,7 +131,7 @@ let lastMoveRequestAt = 0;
 let moveRequestBusy = false;
 
 type SavedCharacter = { x: number; y: number; hp: number };
-type Monster = { body: Phaser.GameObjects.Arc; hp: number; cooldown: number; flashUntil: number };
+type Monster = { body: Phaser.GameObjects.Arc; hp: number; cooldown: number; flashUntil: number; targetX: number; targetY: number };
 
 const SAVE_KEY = 'dungeononline.character.v1';
 
@@ -277,7 +277,7 @@ class Dungeon extends Phaser.Scene {
     const body = this.add.circle(x, y, 15, 0x8c526e).setStrokeStyle(3, 0xe59bb4).setDepth(15);
     this.add.circle(x - 5, y - 2, 2, 0xffe6ed).setDepth(16);
     this.add.circle(x + 5, y - 2, 2, 0xffe6ed).setDepth(16);
-    this.monsters.push({ body, hp: 3, cooldown: 0, flashUntil: 0 });
+    this.monsters.push({ body, hp: 3, cooldown: 0, flashUntil: 0, targetX: x, targetY: y });
   }
 
   collidesAt(x: number, y: number) {
@@ -301,7 +301,8 @@ class Dungeon extends Phaser.Scene {
       const monster = this.monsters[monsterState.id - 1];
       if (!monster) continue;
       monster.hp = monsterState.hp;
-      monster.body.setPosition(monsterState.x, monsterState.y);
+      monster.targetX = monsterState.x;
+      monster.targetY = monsterState.y;
       monster.body.setAlpha(monsterState.hp > 0 ? 1 : 0.18);
       monster.body.setFillStyle(monsterState.hp > 0 ? 0x8c526e : 0x393348);
     }
@@ -366,6 +367,7 @@ class Dungeon extends Phaser.Scene {
   lastAttackAt = 0;
 
   update() {
+    const delta = Math.min(this.game.loop.delta, 50);
     const speed = 3;
     const keyboardX = Number(this.cursors.right.isDown || this.keys.D.isDown)
       - Number(this.cursors.left.isDown || this.keys.A.isDown);
@@ -386,7 +388,7 @@ class Dungeon extends Phaser.Scene {
 
     const attackNow = Phaser.Input.Keyboard.JustDown(this.keys.SPACE) || this.attackRequested;
     this.attackRequested = false;
-    if (serverControlled && !moveRequestBusy && Date.now() - lastMoveRequestAt >= 120) {
+    if (serverControlled && !moveRequestBusy && Date.now() - lastMoveRequestAt >= 200) {
       lastMoveRequestAt = Date.now();
       moveRequestBusy = true;
       const dx = magnitude > 0 ? moveX / Math.max(1, magnitude) : 0;
@@ -401,6 +403,14 @@ class Dungeon extends Phaser.Scene {
     }
 
     const now = this.time.now;
+    if (serverControlled) {
+      // Smoothly approach server-confirmed monster coordinates instead of snapping on every response.
+      const blend = 1 - Math.exp(-delta / 110);
+      for (const monster of this.monsters) {
+        monster.body.x += (monster.targetX - monster.body.x) * blend;
+        monster.body.y += (monster.targetY - monster.body.y) * blend;
+      }
+    }
     if (!serverControlled) for (const monster of [...this.monsters]) {
       const distance = Phaser.Math.Distance.Between(this.hero.x, this.hero.y, monster.body.x, monster.body.y);
       if (distance < 250 && distance > 1) {
