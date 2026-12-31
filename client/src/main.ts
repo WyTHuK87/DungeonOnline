@@ -19,7 +19,8 @@ type City = {
   updated_at: string;
 };
 type CityEvent = { id: number; display_name: string; action: string; message: string; created_at: string };
-type Contribution = { telegram_id?: number; display_name?: string; wood_gathered: number; stone_gathered: number; knowledge_added: number; buildings_built: number; total_actions: number };
+type Contribution = { display_name?: string; wood_gathered: number; stone_gathered: number; knowledge_added: number; buildings_built: number; total_actions: number; reputation?: number };
+type DailyProgress = { gather_actions: number; buildings_built: number; research_actions: number; claimed_gather: boolean; claimed_builder: boolean; claimed_scholar: boolean };
 type TelegramUser = { id: number; username?: string; first_name?: string };
 type TelegramWebApp = {
   initData: string;
@@ -107,10 +108,10 @@ function renderLeaderboard(entries: Contribution[]) {
     const name = document.createElement('b');
     name.textContent = entry.display_name || 'Житель';
     const detail = document.createElement('small');
-    detail.textContent = entry.total_actions + ' действий · ' + entry.buildings_built + ' построек';
+    detail.textContent = (entry.reputation ?? 0) + ' репутации · ' + entry.total_actions + ' действий';
     identity.append(name, detail);
     const score = document.createElement('strong');
-    score.textContent = String(entry.total_actions);
+    score.textContent = String(entry.reputation ?? entry.total_actions);
     row.append(rank, identity, score);
     list.append(row);
   });
@@ -119,6 +120,89 @@ function renderLeaderboard(entries: Contribution[]) {
 function renderPersonalStats(personal: Contribution | null) {
   setText('personal-actions', personal?.total_actions ?? 0);
   setText('personal-buildings', personal?.buildings_built ?? 0);
+  setText('personal-reputation', personal?.reputation ?? 0);
+  setText('profile-reputation', personal?.reputation ?? 0);
+  renderAchievements(personal);
+}
+
+function renderAchievements(personal: Contribution | null) {
+  const list = $('#achievement-list');
+  if (!list) return;
+  const stats = personal ?? { wood_gathered: 0, stone_gathered: 0, knowledge_added: 0, buildings_built: 0, total_actions: 0, reputation: 0 };
+  const items = [
+    { icon: '✦', title: 'Первый вклад', detail: 'Совершить первое действие', unlocked: stats.total_actions >= 1 },
+    { icon: '♧', title: 'Хранитель леса', detail: 'Добыть 100 древесины', unlocked: stats.wood_gathered >= 100 },
+    { icon: '⬡', title: 'Мастер камня', detail: 'Добыть 80 камня', unlocked: stats.stone_gathered >= 80 },
+    { icon: '⌂', title: 'Архитектор', detail: 'Построить 5 зданий', unlocked: stats.buildings_built >= 5 },
+    { icon: '✧', title: 'Учёный', detail: 'Принести городу 50 знаний', unlocked: stats.knowledge_added >= 50 }
+  ];
+  list.replaceChildren();
+  for (const achievement of items) {
+    const row = document.createElement('div');
+    row.className = 'achievement-row' + (achievement.unlocked ? ' unlocked' : '');
+    const icon = document.createElement('span');
+    icon.className = 'achievement-icon';
+    icon.textContent = achievement.icon;
+    const copy = document.createElement('div');
+    copy.className = 'achievement-copy';
+    const title = document.createElement('b');
+    title.textContent = achievement.title;
+    const detail = document.createElement('small');
+    detail.textContent = achievement.detail;
+    copy.append(title, detail);
+    const state = document.createElement('span');
+    state.className = 'achievement-state';
+    state.textContent = achievement.unlocked ? 'ОТКРЫТО' : 'ЗАКРЫТО';
+    row.append(icon, copy, state);
+    list.append(row);
+  }
+}
+
+function renderDailyTasks(daily: DailyProgress) {
+  const list = $('#daily-task-list');
+  if (!list) return;
+  const tasks = [
+    { key: 'gather', icon: '♧', title: 'Снабжение города', detail: 'Выполни 3 действия по добыче ресурсов', current: daily.gather_actions, target: 3, claimed: daily.claimed_gather, reward: '+20 древесины · +10 репутации' },
+    { key: 'builder', icon: '⌂', title: 'Новый дом', detail: 'Построй любое одно здание', current: daily.buildings_built, target: 1, claimed: daily.claimed_builder, reward: '+15 камня · +15 репутации' },
+    { key: 'scholar', icon: '✧', title: 'День открытий', detail: 'Проведи 2 исследования', current: daily.research_actions, target: 2, claimed: daily.claimed_scholar, reward: '+15 знаний · +15 репутации' }
+  ];
+  list.replaceChildren();
+  for (const task of tasks) {
+    const ready = task.current >= task.target;
+    const row = document.createElement('article');
+    row.className = 'daily-task' + (task.claimed ? ' claimed' : ready ? ' ready' : '');
+    const symbol = document.createElement('span');
+    symbol.className = 'daily-task-icon';
+    symbol.textContent = task.icon;
+    const content = document.createElement('div');
+    content.className = 'daily-task-content';
+    const title = document.createElement('b');
+    title.textContent = task.title;
+    const description = document.createElement('small');
+    description.textContent = task.detail;
+    const progress = document.createElement('div');
+    progress.className = 'daily-task-progress';
+    const track = document.createElement('div');
+    track.className = 'daily-task-track';
+    const fill = document.createElement('i');
+    fill.style.width = Math.min(100, task.current / task.target * 100) + '%';
+    track.append(fill);
+    const count = document.createElement('small');
+    count.className = 'daily-task-count';
+    count.textContent = Math.min(task.current, task.target) + ' / ' + task.target;
+    progress.append(track, count);
+    const reward = document.createElement('small');
+    reward.className = 'daily-task-reward';
+    reward.textContent = task.reward;
+    content.append(title, description, progress, reward);
+    const button = document.createElement('button');
+    button.className = 'claim-button';
+    button.dataset.claim = task.key;
+    button.disabled = !initData || !ready || task.claimed || busy;
+    button.textContent = task.claimed ? 'Получено' : ready ? 'Забрать' : 'Выполняется';
+    row.append(symbol, content, button);
+    list.append(row);
+  }
 }
 
 function renderEvents(events: CityEvent[]) {
@@ -165,11 +249,12 @@ async function request<T>(action: string, extra: Record<string, unknown> = {}): 
 
 async function loadCity(showNotice = false) {
   try {
-    const result = await request<{ city: City; events: CityEvent[]; leaders: Contribution[]; personal: Contribution | null }>('city-load');
+    const result = await request<{ city: City; events: CityEvent[]; leaders: Contribution[]; personal: Contribution | null; daily: DailyProgress }>('city-load');
     renderCity(result.city);
     renderEvents(result.events);
     renderLeaderboard(result.leaders);
     renderPersonalStats(result.personal);
+    renderDailyTasks(result.daily);
     if (showNotice) status('Общий мир синхронизирован');
   } catch (error) {
     status(error instanceof Error ? error.message : 'Не удалось загрузить город', true);
@@ -217,6 +302,28 @@ if (app && initData) {
 document.querySelectorAll<HTMLButtonElement>('[data-action]').forEach(button => {
   button.addEventListener('click', () => void performAction(button.dataset.action || ''));
 });
+
+$('#daily-task-list')?.addEventListener('click', event => {
+  const target = event.target as HTMLElement;
+  const button = target.closest<HTMLButtonElement>('[data-claim]');
+  if (button?.dataset.claim) void claimDailyTask(button.dataset.claim);
+});
+
+async function claimDailyTask(taskKey: string) {
+  if (busy || !initData) return;
+  busy = true;
+  status('Получаем награду за поручение…');
+  try {
+    await request<{ ok: boolean; city: City }>('claim-daily', { cityAction: taskKey });
+    await loadCity();
+    status('Награда получена. Город стал немного богаче!');
+  } catch (error) {
+    status(error instanceof Error ? error.message : 'Не удалось получить награду', true);
+  } finally {
+    busy = false;
+    await loadCity();
+  }
+}
 
 $('#refresh')?.addEventListener('click', () => void loadCity(true));
 
