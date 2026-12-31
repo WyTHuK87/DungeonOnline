@@ -85,7 +85,7 @@ function selectDistrict(key: keyof typeof districts) {
   setText('district-kicker', 'РАЙОН · ' + district.number);
   setText('district-title', district.title);
   setText('district-description', district.description);
-  const action = $('#district-action');
+  const action = $('#district-action') as HTMLButtonElement | null;
   if (action) {
     action.textContent = district.button;
     action.dataset.action = district.action;
