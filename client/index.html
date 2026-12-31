@@ -34,6 +34,19 @@
         <article class="resource-card people"><span class="resource-icon">♙</span><div><small>ЖИТЕЛИ</small><strong id="population">10</strong></div></article>
       </section>
 
+      <section class="panel city-map-panel">
+        <div class="section-heading"><div><span class="eyebrow">ИССЛЕДУЙ И РАЗВИВАЙ</span><h2>Районы Эверграда</h2></div><span class="soft-tag">ВЫБЕРИ РАЙОН</span></div>
+        <div class="city-map" id="city-map">
+          <button class="district-tile forest selected" data-district="forest"><span class="district-art">🌲</span><b>Старый лес</b><small>Древесина</small><em id="district-forest-count">Запасы города</em></button>
+          <button class="district-tile quarry" data-district="quarry"><span class="district-art">⛰️</span><b>Каменоломня</b><small>Камень</small><em>Материалы</em></button>
+          <button class="district-tile square" data-district="square"><span class="district-art">🏘️</span><b>Главная площадь</b><small>Жители и дома</small><em id="district-houses-count">0 домов</em></button>
+          <button class="district-tile academy" data-district="academy"><span class="district-art">📚</span><b>Квартал знаний</b><small>Исследования</small><em id="district-libraries-count">0 библиотек</em></button>
+        </div>
+        <div class="district-detail" id="district-detail" aria-live="polite">
+          <div><small id="district-kicker">РАЙОН · 01</small><h3 id="district-title">Старый лес</h3><p id="district-description">Густой лес снабжает город древесиной. Отправляйся за припасами для будущих построек.</p></div>
+          <button id="district-action" class="district-action" data-action="gather_wood">Отправиться за древесиной</button>
+        </div>
+      </section>
       <div class="content-grid">
         <section class="panel development">
           <div class="section-heading"><div><span class="eyebrow">ТВОЙ ВКЛАД</span><h2>Развитие города</h2></div><span class="soft-tag">ВСЕ ДЕЙСТВИЯ ОБЩИЕ</span></div>
@@ -55,10 +68,6 @@
             <div class="building-row"><span class="building-icon">⚒</span><span>Мастерские</span><b id="workshops">0</b></div>
           </section>
           <section class="panel leaderboard"><div class="section-heading"><div><span class="eyebrow">ВКЛАД ЖИТЕЛЕЙ</span><h2>Активные жители</h2></div><span class="soft-tag">ТОП 10</span></div><div id="leaderboard-list"><p class="empty">Загружаем рейтинг…</p></div><div class="personal-summary"><span>Действия <b id="personal-actions">0</b></span><span>Постройки <b id="personal-buildings">0</b></span><span>Репутация <b id="personal-reputation">0</b></span></div></section>
-          <section class="panel activity">
-            <div class="section-heading"><div><span class="eyebrow">ЧТО ПРОИСХОДИТ</span><h2>Летопись города</h2></div><span class="live-dot"></span></div>
-            <div id="activity-list"><p class="empty">Загружаем историю…</p></div>
-          </section>
           <section class="profile-strip"><span class="profile-avatar">♙</span><div><small>ТВОЙ ЖИТЕЛЬ</small><b id="player-name">Путник</b></div><span class="profile-status">●</span></section>
         </aside>
       </div>
