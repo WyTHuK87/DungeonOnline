@@ -178,3 +178,113 @@ grant all on public.telegram_player_monsters to service_role;
 
 -- The combat_tick function is deployed directly to Supabase and is the authoritative
 -- movement/combat transaction. It validates attacks, monster AI, damage and respawns.
+
+
+-- Persistent shared city world: players contribute asynchronously to one common settlement.
+create table if not exists public.city_state (
+  id integer primary key check (id = 1),
+  city_name text not null default 'Эверград',
+  wood integer not null default 120,
+  stone integer not null default 90,
+  knowledge integer not null default 0,
+  population integer not null default 10,
+  houses integer not null default 0,
+  libraries integer not null default 0,
+  workshops integer not null default 0,
+  level integer not null default 1,
+  updated_at timestamptz not null default now()
+);
+insert into public.city_state (id) values (1) on conflict (id) do nothing;
+alter table public.city_state enable row level security;
+revoke all on public.city_state from anon, authenticated;
+
+create table if not exists public.city_events (
+  id bigint generated always as identity primary key,
+  display_name text not null,
+  action text not null,
+  message text not null,
+  created_at timestamptz not null default now()
+);
+alter table public.city_events enable row level security;
+revoke all on public.city_events from anon, authenticated;
+grant select on public.city_events to anon, authenticated;
+drop policy if exists "City history is public" on public.city_events;
+create policy "City history is public" on public.city_events for select to anon, authenticated using (true);
+
+create table if not exists public.city_action_cooldowns (
+  telegram_id bigint primary key,
+  last_action_at timestamptz not null default now()
+);
+alter table public.city_action_cooldowns enable row level security;
+revoke all on public.city_action_cooldowns from public, anon, authenticated;
+grant all on public.city_action_cooldowns to service_role;
+
+create or replace function public.city_action(
+  p_telegram_id bigint,
+  p_display_name text,
+  p_action text
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_city public.city_state%rowtype;
+  v_last timestamptz;
+  v_message text;
+begin
+  if p_telegram_id is null or p_telegram_id <= 0
+     or p_action not in ('gather_wood','gather_stone','research','build_house','build_library','build_workshop') then
+    raise exception 'invalid city action';
+  end if;
+  insert into public.city_action_cooldowns(telegram_id,last_action_at)
+  values(p_telegram_id, '-infinity'::timestamptz)
+  on conflict (telegram_id) do nothing;
+  select last_action_at into v_last from public.city_action_cooldowns
+  where telegram_id=p_telegram_id for update;
+  if clock_timestamp() - v_last < interval '1.5 seconds' then
+    raise exception 'Подожди немного перед следующим действием';
+  end if;
+  select * into v_city from public.city_state where id=1 for update;
+
+  if p_action='gather_wood' then
+    update public.city_state set wood=wood+12, updated_at=now() where id=1;
+    v_message := coalesce(nullif(left(p_display_name,40),''),'Житель') || ' принёс 12 единиц древесины.';
+  elsif p_action='gather_stone' then
+    update public.city_state set stone=stone+8, updated_at=now() where id=1;
+    v_message := coalesce(nullif(left(p_display_name,40),''),'Житель') || ' добыл 8 единиц камня.';
+  elsif p_action='research' then
+    if v_city.wood < 12 or v_city.stone < 8 then raise exception 'Для исследования нужно 12 древесины и 8 камня'; end if;
+    update public.city_state set wood=wood-12, stone=stone-8, knowledge=knowledge+5, updated_at=now() where id=1;
+    v_message := coalesce(nullif(left(p_display_name,40),''),'Житель') || ' внёс вклад в исследования (+5 знаний).';
+  elsif p_action='build_house' then
+    if v_city.wood < 25 or v_city.stone < 15 then raise exception 'Для дома нужно 25 древесины и 15 камня'; end if;
+    update public.city_state set wood=wood-25, stone=stone-15, houses=houses+1, population=population+5, updated_at=now() where id=1;
+    v_message := coalesce(nullif(left(p_display_name,40),''),'Житель') || ' построил жилой дом. Население выросло на 5.';
+  elsif p_action='build_library' then
+    if v_city.wood < 35 or v_city.stone < 20 then raise exception 'Для библиотеки нужно 35 древесины и 20 камня'; end if;
+    update public.city_state set wood=wood-35, stone=stone-20, libraries=libraries+1, knowledge=knowledge+10, updated_at=now() where id=1;
+    v_message := coalesce(nullif(left(p_display_name,40),''),'Житель') || ' построил библиотеку. Город получил 10 знаний.';
+  elsif p_action='build_workshop' then
+    if v_city.wood < 30 or v_city.stone < 25 then raise exception 'Для мастерской нужно 30 древесины и 25 камня'; end if;
+    update public.city_state set wood=wood-30, stone=stone-25, workshops=workshops+1, updated_at=now() where id=1;
+    v_message := coalesce(nullif(left(p_display_name,40),''),'Житель') || ' построил мастерскую.';
+  end if;
+
+  update public.city_action_cooldowns set last_action_at=clock_timestamp() where telegram_id=p_telegram_id;
+  update public.city_state set level=1+floor(knowledge/50.0)::integer, updated_at=now() where id=1;
+  insert into public.city_events(display_name,action,message)
+  values(coalesce(nullif(left(p_display_name,40),''),'Житель'),p_action,v_message);
+  select * into v_city from public.city_state where id=1;
+  return to_jsonb(v_city);
+end;
+$$;
+revoke all on function public.city_action(bigint,text,text) from public, anon, authenticated;
+grant execute on function public.city_action(bigint,text,text) to service_role;
+
+do $$
+begin
+  if not exists (select 1 from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename='city_events') then
+    alter publication supabase_realtime add table public.city_events;
+  end if;
+end $$;
