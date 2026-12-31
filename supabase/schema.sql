@@ -1,10 +1,24 @@
 -- DungeonOnline managed backend. Run in Supabase SQL Editor.
 create table if not exists public.world_presence (user_id text primary key, display_name text not null default 'Путник', x real not null default 450, y real not null default 300, updated_at timestamptz not null default now());
 alter table public.world_presence enable row level security;
+drop policy if exists "presence readable by everyone" on public.world_presence;
 create policy "presence readable by everyone" on public.world_presence for select using (true);
+drop policy if exists "presence insert allowed" on public.world_presence;
 create policy "presence insert allowed" on public.world_presence for insert with check (true);
+drop policy if exists "presence update allowed" on public.world_presence;
 create policy "presence update allowed" on public.world_presence for update using (true) with check (true);
-alter publication supabase_realtime add table public.world_presence;
+
+do $
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'world_presence'
+  ) then
+    alter publication supabase_realtime add table public.world_presence;
+  end if;
+end $;
 
 
 -- Per-account character save. Each authenticated user can read/write only their own row.
