@@ -35,6 +35,7 @@ const initData = app?.initData ?? '';
 const telegramUser = app?.initDataUnsafe.user;
 let displayName = telegramUser?.username ? '@' + telegramUser.username : (telegramUser?.first_name || 'Житель');
 let currentCity: City | null = null;
+let currentDaily: DailyProgress | null = null;
 let busy = false;
 
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector);
@@ -159,6 +160,7 @@ function renderAchievements(personal: Contribution | null) {
 }
 
 function renderDailyTasks(daily: DailyProgress) {
+  currentDaily = daily;
   const list = $('#daily-task-list');
   if (!list) return;
   const tasks = [
@@ -285,6 +287,7 @@ async function performAction(action: string) {
   } finally {
     busy = false;
     document.querySelectorAll<HTMLButtonElement>('[data-action]').forEach(button => button.disabled = !initData);
+    if (currentDaily) renderDailyTasks(currentDaily);
   }
 }
 
