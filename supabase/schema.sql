@@ -288,3 +288,19 @@ begin
     alter publication supabase_realtime add table public.city_events;
   end if;
 end $$;
+
+
+-- Shared city contribution leaderboard. Private to service_role; exposed through the verified Telegram Edge Function.
+create table if not exists public.city_contributions (
+  telegram_id bigint primary key,
+  display_name text not null,
+  wood_gathered bigint not null default 0,
+  stone_gathered bigint not null default 0,
+  knowledge_added bigint not null default 0,
+  buildings_built bigint not null default 0,
+  total_actions bigint not null default 0,
+  updated_at timestamptz not null default now()
+);
+alter table public.city_contributions enable row level security;
+revoke all on public.city_contributions from public, anon, authenticated;
+grant all on public.city_contributions to service_role;
