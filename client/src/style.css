@@ -7,3 +7,5 @@
 .account button.secondary,#signout{width:100%;margin-top:7px;background:#393342;color:#ddd}
 .account button:disabled{opacity:.5}
 #account-status{display:block;margin-top:8px;line-height:1.4;overflow-wrap:anywhere}
+
+.account small{display:block;line-height:1.45;margin:6px 0}
