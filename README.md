@@ -1,25 +1,27 @@
 # DungeonOnline
 
-Persistent 2D dungeon crawler as a Telegram Mini App. The repository contains the complete web client and managed-backend schema. No VPS or self-hosted game server is required.
+Telegram Mini App: 2D dungeon crawler built with Phaser 3 + TypeScript, Supabase Realtime and Supabase Edge Functions. No self-managed VPS is required.
 
-## Stack
+## Player identity and cloud saves
 
-- Phaser 3 + TypeScript web client.
-- Supabase Auth, Postgres and Realtime for managed multiplayer state.
-- GitHub Actions for type checks, tests and GitHub Pages deployment.
-- Telegram Web Apps SDK for Telegram integration.
+Players are identified automatically from Telegram Mini App `initData`. The visible name uses the Telegram username (or first name if no username is set); the stable Telegram numeric user ID is used as the database key because usernames can be changed.
 
-The game uses Supabase directly from the client with Row Level Security. Never expose a Supabase service-role key or Telegram bot token in frontend code. A Supabase project is required for shared online worlds; without its public URL and anon key the client runs in offline demo mode.
+The browser never writes player records directly. The `telegram-player` Supabase Edge Function verifies Telegram's signed `initData` using the bot token and performs cloud save/load with the service-role key. These secrets must exist only in Supabase/GitHub Actions secrets, never in frontend code.
 
 ## Setup
 
-1. Create a Supabase project.
-2. Run `supabase/schema.sql` in the Supabase SQL Editor.
-3. Set GitHub repository variables `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`.
-4. Enable GitHub Pages with **GitHub Actions** as the source.
-5. Push to `main`; the workflow builds and deploys the client.
+1. Run the full `supabase/schema.sql` in Supabase SQL Editor.
+2. In GitHub repository Settings -> Secrets and variables -> Actions, add:
+   - `SUPABASE_ACCESS_TOKEN`
+   - `SUPABASE_SERVICE_ROLE_KEY`
+   - `TELEGRAM_BOT_TOKEN`
+3. Add repository variable `SUPABASE_PROJECT_REF` with the project ref.
+4. Run the **Deploy Telegram backend** workflow once (or push changes under `supabase/functions/telegram-player/**`).
+5. In BotFather, configure the Mini App URL as `https://wythuk87.github.io/DungeonOnline/`.
 
-## Local development
+The first time a player opens the game inside Telegram, the app verifies the Telegram identity and loads or creates the save automatically. No email, password, or manual registration.
+
+## Development
 
 ```sh
 npm install
@@ -28,13 +30,4 @@ npm run typecheck
 npm run build
 ```
 
-Telegram bot setup is intentionally separate from the client: create a bot with BotFather and set its Mini App URL to the deployed Pages URL. Do not commit bot tokens.
-
-
-## Player accounts and cloud saves
-
-The client includes email/password registration and login through Supabase Auth. Character position and health are stored in `public.character_saves`; row-level security restricts each account to its own save. Local browser storage remains as a fallback/cache.
-
-After updating this repository, run the **full** `supabase/schema.sql` in the Supabase SQL Editor to create the character-save table and policies. In Supabase Authentication settings, enable Email sign-ups and choose whether email confirmation is required. Do not disable RLS or add public write policies to `character_saves`.
-
-The current save stores position and health only. Combat progression, inventory, and authoritative anti-cheat validation are not yet persisted/server-enforced.
+Outside Telegram the game runs in guest/local mode; cloud identity and cloud saves require opening it through the bot's Mini App.
