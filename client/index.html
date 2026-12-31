@@ -1,1 +1,67 @@
-<!doctype html><html lang="ru"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#111018"><title>DungeonOnline</title></head><body><div id="app"><header><b>⚔ DUNGEON ONLINE</b><span id="online">Демо-мир</span></header><main><section><div id="game"></div><small>Джойстик — движение · ⚔ — атака · Пробел — атака</small></section><aside><h3 id="player-name">ПУТНИК</h3><p>Уровень 1 · Странник</p><p>❤️ Здоровье <b id="health-text">100 / 100</b></p><div class="bar"><i id="health-bar"></i></div><p>👾 Монстры в подземелье: <b id="monsters">3</b></p><p>🎒 Снаряжение</p><div class="items">🗡️　🛡️　🧪　🔒</div><small>Локальная копия сохраняется на устройстве.</small><div class="account"><h3>TELEGRAM</h3><small>Профиль определяется автоматически при запуске игры из Telegram. Регистрация и пароль не нужны.</small><small id="account-status">Ожидание Telegram…</small></div><small id="status">Локальный режим</small></aside></main><footer>Забытые катакомбы · Глава I</footer></div><script src="https://telegram.org/js/telegram-web-app.js"></script><script type="module" src="/src/main.ts"></script></body></html>
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#111a19">
+  <meta name="description" content="Эверград — общий город, который игроки развивают вместе.">
+  <title>Эверград · Dungeon Online</title>
+</head>
+<body>
+  <div id="app">
+    <header class="topbar">
+      <div class="brand"><span class="brand-mark">Э</span><div><b>ЭВЕРГРАД</b><small>ОБЩИЙ МИР ИГРОКОВ</small></div></div>
+      <div class="top-meta"><span id="connection">ПОДКЛЮЧЕНИЕ…</span><button id="refresh" class="icon-button" aria-label="Обновить город">↻</button></div>
+    </header>
+    <main>
+      <section class="city-hero">
+        <div class="hero-copy"><span class="eyebrow">ОДИН ГОРОД · МНОГО ИСТОРИЙ</span><h1 id="city-name">Эверград</h1>
+          <p>Город не останавливается, когда ты выходишь. Каждый житель оставляет свой след.</p>
+          <div class="level-line"><span>УРОВЕНЬ ГОРОДА <b id="city-level">1</b></span><span id="research-label">0 / 50 знаний до следующего уровня</span></div>
+          <div class="progress"><i id="research-progress"></i></div>
+        </div>
+        <div class="city-seal" aria-hidden="true"><div>✦</div><span>EV</span></div>
+      </section>
+
+      <section class="resource-grid" aria-label="Ресурсы города">
+        <article class="resource-card wood"><span class="resource-icon">♧</span><div><small>ДРЕВЕСИНА</small><strong id="wood">120</strong></div></article>
+        <article class="resource-card stone"><span class="resource-icon">⬡</span><div><small>КАМЕНЬ</small><strong id="stone">90</strong></div></article>
+        <article class="resource-card knowledge"><span class="resource-icon">✧</span><div><small>ЗНАНИЯ</small><strong id="knowledge">0</strong></div></article>
+        <article class="resource-card people"><span class="resource-icon">♙</span><div><small>ЖИТЕЛИ</small><strong id="population">10</strong></div></article>
+      </section>
+
+      <div class="content-grid">
+        <section class="panel development">
+          <div class="section-heading"><div><span class="eyebrow">ТВОЙ ВКЛАД</span><h2>Развитие города</h2></div><span class="soft-tag">ВСЕ ДЕЙСТВИЯ ОБЩИЕ</span></div>
+          <div class="action-grid">
+            <article class="action-card"><div class="action-symbol gather">♧</div><h3>Лесозаготовка</h3><p>Пополнить общий запас древесины.</p><small>+12 древесины</small><button data-action="gather_wood">Собрать</button></article>
+            <article class="action-card"><div class="action-symbol quarry">⬡</div><h3>Каменоломня</h3><p>Добыть камень для новых построек.</p><small>+8 камня</small><button data-action="gather_stone">Добыть</button></article>
+            <article class="action-card"><div class="action-symbol research">✧</div><h3>Исследования</h3><p>Вложить ресурсы в знания всего города.</p><small>12 дерева · 8 камня · +5 знаний</small><button data-action="research">Исследовать</button></article>
+            <article class="action-card"><div class="action-symbol house">⌂</div><h3>Жилой дом</h3><p>Расширить город и принять новых жителей.</p><small>25 дерева · 15 камня · +5 жителей</small><button data-action="build_house">Построить</button></article>
+            <article class="action-card"><div class="action-symbol library">▤</div><h3>Библиотека</h3><p>Создать место знаний и исследований.</p><small>35 дерева · 20 камня · +10 знаний</small><button data-action="build_library">Построить</button></article>
+            <article class="action-card"><div class="action-symbol workshop">⚒</div><h3>Мастерская</h3><p>Открыть общую мастерскую ремесленников.</p><small>30 дерева · 25 камня</small><button data-action="build_workshop">Построить</button></article>
+          </div>
+        </section>
+
+        <aside class="side-column">
+          <section class="panel buildings">
+            <div class="section-heading"><div><span class="eyebrow">ОБЩИЙ ПРОГРЕСС</span><h2>Постройки</h2></div></div>
+            <div class="building-row"><span class="building-icon">⌂</span><span>Жилые дома</span><b id="houses">0</b></div>
+            <div class="building-row"><span class="building-icon">▤</span><span>Библиотеки</span><b id="libraries">0</b></div>
+            <div class="building-row"><span class="building-icon">⚒</span><span>Мастерские</span><b id="workshops">0</b></div>
+          </section>
+          <section class="panel activity">
+            <div class="section-heading"><div><span class="eyebrow">ЧТО ПРОИСХОДИТ</span><h2>Летопись города</h2></div><span class="live-dot"></span></div>
+            <div id="activity-list"><p class="empty">Загружаем историю…</p></div>
+          </section>
+          <section class="profile-strip"><span class="profile-avatar">♙</span><div><small>ТВОЙ ЖИТЕЛЬ</small><b id="player-name">Путник</b></div><span class="profile-status">●</span></section>
+        </aside>
+      </div>
+      <div id="notice" role="status" aria-live="polite">Подключаемся…</div>
+      <footer>Эверград · Мир создаётся совместными решениями игроков</footer>
+    </main>
+  </div>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
