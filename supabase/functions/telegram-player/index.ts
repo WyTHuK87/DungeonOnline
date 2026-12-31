@@ -124,7 +124,7 @@ Deno.serve(async (req) => {
       const [{ data: city, error: cityError }, { data: events, error: eventsError }, { data: leaders, error: leadersError }, { data: personal, error: personalError }] = await Promise.all([
         admin.from("city_state").select("city_name,wood,stone,knowledge,population,houses,libraries,workshops,level,updated_at").eq("id", 1).single(),
         admin.from("city_events").select("id,display_name,action,message,created_at").order("created_at", { ascending: false }).limit(15),
-        admin.from("city_contributions").select("display_name,wood_gathered,stone_gathered,knowledge_added,buildings_built,total_actions,reputation").order("reputation", { ascending: false }).order("total_actions", { ascending: false }).limit(10),
+        admin.from("city_contributions").select("display_name,wood_gathered,stone_gathered,knowledge_added,buildings_built,total_actions,reputation").order("total_actions", { ascending: false }).order("reputation", { ascending: false }).limit(10),
         admin.from("city_contributions").select("wood_gathered,stone_gathered,knowledge_added,buildings_built,total_actions,reputation").eq("telegram_id", user.id).maybeSingle(),
       ]);
       if (cityError) throw cityError;
