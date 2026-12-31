@@ -112,7 +112,7 @@ function renderLeaderboard(entries: Contribution[]) {
     detail.textContent = (entry.reputation ?? 0) + ' репутации · ' + entry.total_actions + ' действий';
     identity.append(name, detail);
     const score = document.createElement('strong');
-    score.textContent = String(entry.reputation ?? entry.total_actions);
+    score.textContent = String(entry.total_actions);
     row.append(rank, identity, score);
     list.append(row);
   });
