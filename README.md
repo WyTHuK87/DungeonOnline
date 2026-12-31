@@ -11,12 +11,10 @@ The browser never writes player records directly. The `telegram-player` Supabase
 ## Setup
 
 1. Run the full `supabase/schema.sql` in Supabase SQL Editor.
-2. In GitHub repository Settings -> Secrets and variables -> Actions, add:
-   - `SUPABASE_ACCESS_TOKEN`
-   - `SUPABASE_SERVICE_ROLE_KEY`
-   - `TELEGRAM_BOT_TOKEN`
-3. Add repository variable `SUPABASE_PROJECT_REF` with the project ref.
-4. Run the **Deploy Telegram backend** workflow once (or push changes under `supabase/functions/telegram-player/**`).
+2. In GitHub repository Settings -> Secrets and variables -> Actions, add two **Repository secrets**:
+   - `SUPABASE_ACCESS_TOKEN` (Supabase account access token)
+   - `TELEGRAM_BOT_TOKEN` (token of the game's Telegram bot from BotFather)
+3. Run the **Deploy Telegram backend** workflow once. It stores the bot token in Supabase secrets and deploys the Edge Function. Supabase supplies its service-role key to the function at runtime; it is not placed in GitHub or browser code.
 5. In BotFather, configure the Mini App URL as `https://wythuk87.github.io/DungeonOnline/`.
 
 The first time a player opens the game inside Telegram, the app verifies the Telegram identity and loads or creates the save automatically. No email, password, or manual registration.
