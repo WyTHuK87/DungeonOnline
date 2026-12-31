@@ -54,3 +54,5 @@ create table if not exists public.telegram_characters (
 );
 alter table public.telegram_characters enable row level security;
 revoke all on public.telegram_characters from anon, authenticated;
+
+grant all on public.telegram_characters to service_role;
