@@ -155,3 +155,26 @@ revoke all on function public.move_telegram_character(bigint, double precision, 
   from public, anon, authenticated;
 grant execute on function public.move_telegram_character(bigint, double precision, double precision)
   to service_role;
+
+
+-- Per-Telegram-character monster state and server-authoritative combat.
+alter table public.telegram_characters
+  add column if not exists last_attack_at timestamptz,
+  add column if not exists last_damage_at timestamptz;
+
+create table if not exists public.telegram_player_monsters (
+  telegram_id bigint not null references public.telegram_characters(telegram_id) on delete cascade,
+  monster_id integer not null check (monster_id between 1 and 3),
+  x real not null,
+  y real not null,
+  hp integer not null default 3 check (hp between 0 and 3),
+  respawn_at timestamptz,
+  updated_at timestamptz not null default now(),
+  primary key (telegram_id, monster_id)
+);
+alter table public.telegram_player_monsters enable row level security;
+revoke all on public.telegram_player_monsters from public, anon, authenticated;
+grant all on public.telegram_player_monsters to service_role;
+
+-- The combat_tick function is deployed directly to Supabase and is the authoritative
+-- movement/combat transaction. It validates attacks, monster AI, damage and respawns.
