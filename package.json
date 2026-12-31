@@ -1,0 +1,24 @@
+{
+  "name": "dungeononline",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "workspaces": [
+    "shared",
+    "server",
+    "client",
+    "bot"
+  ],
+  "scripts": {
+    "dev:client": "npm run dev -w @dungeononline/client",
+    "dev:server": "npm run dev -w @dungeononline/server",
+    "dev:bot": "npm run dev -w @dungeononline/bot",
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.3",
+    "tsx": "^4.19.2"
+  }
+}
