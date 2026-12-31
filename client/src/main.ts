@@ -298,7 +298,10 @@ if (app && initData) {
   status('Подключаемся к общему миру…');
 } else {
   setText('player-name', 'Гость');
-  status('Открой игру через Telegram, чтобы вносить изменения в общий город', true);
+  setText('connection', 'ГОСТЕВОЙ РЕЖИМ');
+  status('Открой игру через Telegram, чтобы подключиться к общему городу', true);
+  renderDailyTasks({ gather_actions: 0, buildings_built: 0, research_actions: 0, claimed_gather: false, claimed_builder: false, claimed_scholar: false });
+  renderAchievements(null);
   document.querySelectorAll<HTMLButtonElement>('[data-action]').forEach(button => button.disabled = true);
 }
 
@@ -330,12 +333,14 @@ async function claimDailyTask(taskKey: string) {
 
 $('#refresh')?.addEventListener('click', () => void loadCity(true));
 
-void loadCity();
-db.channel('evergrad-city')
-  .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'city_events' }, () => {
-    void loadCity();
-  })
-  .subscribe((state) => {
-    if (state === 'SUBSCRIBED') setText('connection', 'ОБЩИЙ МИР · LIVE');
-    else if (state === 'CHANNEL_ERROR' || state === 'TIMED_OUT') setText('connection', 'ПЕРЕПОДКЛЮЧЕНИЕ…');
-  });
+if (initData) {
+  void loadCity();
+  db.channel('evergrad-city')
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'city_events' }, () => {
+      void loadCity();
+    })
+    .subscribe((state) => {
+      if (state === 'SUBSCRIBED') setText('connection', 'ОБЩИЙ МИР · LIVE');
+      else if (state === 'CHANNEL_ERROR' || state === 'TIMED_OUT') setText('connection', 'ПЕРЕПОДКЛЮЧЕНИЕ…');
+    });
+}
