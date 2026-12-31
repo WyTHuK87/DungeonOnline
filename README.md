@@ -1,32 +1,31 @@
 # DungeonOnline
 
-A persistent 2D multiplayer dungeon crawler delivered as a Telegram Mini App.
+Persistent 2D dungeon crawler as a Telegram Mini App. The repository contains the complete web client and managed-backend schema. No VPS or self-hosted game server is required.
 
-## Project status
+## Stack
 
-The repository is initialized. The first implementation milestone is the playable vertical slice: Telegram-aware web client, authoritative WebSocket game server, shared protocol, and automated checks.
+- Phaser 3 + TypeScript web client.
+- Supabase Auth, Postgres and Realtime for managed multiplayer state.
+- GitHub Actions for type checks, tests and GitHub Pages deployment.
+- Telegram Web Apps SDK for Telegram integration.
 
-## Architecture
+The game uses Supabase directly from the client with Row Level Security. Never expose a Supabase service-role key or Telegram bot token in frontend code. A Supabase project is required for shared online worlds; without its public URL and anon key the client runs in offline demo mode.
 
-- `client/`: Phaser 3 + TypeScript Telegram Mini App.
-- `server/`: Node.js + TypeScript authoritative game server.
-- `bot/`: Telegram bot entry point and Mini App launch integration.
-- `shared/`: shared protocol and domain types.
-- `database/`: PostgreSQL schema and migrations.
-- `.github/workflows/`: CI checks.
+## Setup
 
-## Development
+1. Create a Supabase project.
+2. Run `supabase/schema.sql` in the Supabase SQL Editor.
+3. Set GitHub repository variables `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`.
+4. Enable GitHub Pages with **GitHub Actions** as the source.
+5. Push to `main`; the workflow builds and deploys the client.
 
-Requirements: Node.js 22+ and npm 10+.
+## Local development
 
 ```sh
 npm install
+npm run dev
 npm run typecheck
-npm test
+npm run build
 ```
 
-Run the client and server in separate terminals with `npm run dev:client` and `npm run dev:server`.
-
-## Security model
-
-The server is authoritative for player positions, health, combat, loot, and inventory. The client sends input intents only; it never decides game outcomes.
+Telegram bot setup is intentionally separate from the client: create a bot with BotFather and set its Mini App URL to the deployed Pages URL. Do not commit bot tokens.
