@@ -121,6 +121,7 @@ type PresencePlayer = {
 const playerId = crypto.randomUUID();
 const remotePlayers = new Map<string, Phaser.GameObjects.Container>();
 let worldScene: Dungeon | undefined;
+let serverPosition: CloudCharacter | null = null;
 let lastSentAt = 0;
 let lastSentX = -1;
 let lastSentY = -1;
@@ -293,6 +294,7 @@ class Dungeon extends Phaser.Scene {
   }
 
   applyServerPosition(position: CloudCharacter) {
+    serverPosition = position;
     this.hero.setPosition(
       Phaser.Math.Clamp(position.x, 34, this.scale.width - 34),
       Phaser.Math.Clamp(position.y, 55, this.scale.height - 34)
@@ -302,6 +304,7 @@ class Dungeon extends Phaser.Scene {
   }
 
   applyCloudSave(save: CloudCharacter) {
+    serverPosition = save;
     this.hero.setPosition(
       Phaser.Math.Clamp(save.x, 40, this.scale.width - 40),
       Phaser.Math.Clamp(save.y, 60, this.scale.height - 40)
@@ -417,14 +420,16 @@ class Dungeon extends Phaser.Scene {
     }
 
     // Presence payloads carry the latest position. Throttle updates to avoid flooding Realtime.
-    const moved = Math.abs(this.hero.x - lastSentX) + Math.abs(this.hero.y - lastSentY) >= 2;
+    const visibleX = serverPosition?.x ?? this.hero.x;
+    const visibleY = serverPosition?.y ?? this.hero.y;
+    const moved = Math.abs(visibleX - lastSentX) + Math.abs(visibleY - lastSentY) >= 2;
     if (moved && Date.now() - lastSentAt >= 80 && world.state === 'joined') {
       lastSentAt = Date.now();
-      lastSentX = this.hero.x;
-      lastSentY = this.hero.y;
+      lastSentX = visibleX;
+      lastSentY = visibleY;
       void world.track({
         player_id: playerId, name: telegramUsername,
-        x: Math.round(this.hero.x), y: Math.round(this.hero.y),
+        x: Math.round(visibleX), y: Math.round(visibleY),
         updated_at: new Date().toISOString()
       });
     }
