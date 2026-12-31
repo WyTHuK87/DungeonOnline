@@ -67,7 +67,7 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const { initData, action, character, body } = await req.json();
+    const { initData, action, character, movement } = await req.json();
     if (typeof initData !== "string" || initData.length > 8192) {
       return new Response(JSON.stringify({ error: "Invalid initData" }), {
         status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -119,8 +119,8 @@ Deno.serve(async (req) => {
     }
 
     if (action === "move") {
-      const dx = Number(body?.dx);
-      const dy = Number(body?.dy);
+      const dx = Number(movement?.dx);
+      const dy = Number(movement?.dy);
       if (!Number.isFinite(dx) || !Number.isFinite(dy) || Math.abs(dx) > 1 || Math.abs(dy) > 1) {
         return new Response(JSON.stringify({ error: "Invalid movement input" }), {
           status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -138,20 +138,13 @@ Deno.serve(async (req) => {
     }
 
     if (action === "save") {
-      if (!character || !Number.isFinite(character.x) || !Number.isFinite(character.y) ||
-          !Number.isInteger(character.hp) || character.hp < 1 || character.hp > 100 ||
-          Math.abs(character.x) > 10000 || Math.abs(character.y) > 10000) {
-        return new Response(JSON.stringify({ error: "Invalid character data" }), {
-          status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
-      }
-      const { error } = await admin.from("telegram_characters").upsert({
-        ...identity,
-        x: character.x,
-        y: character.y,
-        hp: character.hp,
+      // Client saves may refresh public profile fields, but cannot overwrite server-owned position or health.
+      const { error } = await admin.from("telegram_characters").update({
+        username: identity.username,
+        first_name: identity.first_name,
+        last_name: identity.last_name,
         updated_at: new Date().toISOString(),
-      }, { onConflict: "telegram_id" });
+      }).eq("telegram_id", user.id);
       if (error) throw error;
       return new Response(JSON.stringify({ ok: true }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
