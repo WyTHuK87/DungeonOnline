@@ -67,7 +67,7 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const { initData, action, character, movement, attack } = await req.json();
+    const { initData, action, character, movement, attack, cityAction: bodyCityAction } = await req.json();
     if (typeof initData !== "string" || initData.length > 8192) {
       return new Response(JSON.stringify({ error: "Invalid initData" }), {
         status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -86,7 +86,7 @@ Deno.serve(async (req) => {
       auth: { persistSession: false, autoRefreshToken: false },
     });
 
-    const identity = {
+    const displayName = user.username ? "@" + user.username : (user.first_name || "Житель");\n\n    const identity = {
       telegram_id: user.id,
       username: user.username ?? null,
       first_name: user.first_name ?? null,
@@ -114,6 +114,36 @@ Deno.serve(async (req) => {
         if (updateError) throw updateError;
       }
       return new Response(JSON.stringify({ user, character: data ?? null }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    if (action === "city-load") {
+      const [{ data: city, error: cityError }, { data: events, error: eventsError }] = await Promise.all([
+        admin.from("city_state").select("city_name,wood,stone,knowledge,population,houses,libraries,workshops,level,updated_at").eq("id", 1).single(),
+        admin.from("city_events").select("id,display_name,action,message,created_at").order("created_at", { ascending: false }).limit(15),
+      ]);
+      if (cityError) throw cityError;
+      if (eventsError) throw eventsError;
+      return new Response(JSON.stringify({ city, events: events ?? [] }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    if (action === "city-action") {
+      const cityAction = typeof bodyCityAction === "string" ? bodyCityAction : "";
+      if (!["gather_wood", "gather_stone", "research", "build_house", "build_library", "build_workshop"].includes(cityAction)) {
+        return new Response(JSON.stringify({ error: "Invalid city action" }), {
+          status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      const { data: city, error } = await admin.rpc("city_action", {
+        p_telegram_id: user.id,
+        p_display_name: displayName,
+        p_action: cityAction,
+      });
+      if (error) throw error;
+      return new Response(JSON.stringify({ ok: true, city }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
