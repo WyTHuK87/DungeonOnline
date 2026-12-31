@@ -50,7 +50,7 @@
             <div class="building-row"><span class="building-icon">▤</span><span>Библиотеки</span><b id="libraries">0</b></div>
             <div class="building-row"><span class="building-icon">⚒</span><span>Мастерские</span><b id="workshops">0</b></div>
           </section>
-          <section class="panel leaderboard"><div class="section-heading"><div><span class="eyebrow">ВКЛАД ЖИТЕЛЕЙ</span><h2>Активные жители</h2></div><span class="soft-tag">ТОП 10</span></div><div id="leaderboard-list"><p class="empty">Загружаем рейтинг…</p></div><div class="personal-summary"><span>Твои действия <b id="personal-actions">0</b></span><span>Постройки <b id="personal-buildings">0</b></span></div></section>
+          <section class="panel leaderboard"><div class="section-heading"><div><span class="eyebrow">ВКЛАД ЖИТЕЛЕЙ</span><h2>Активные жители</h2></div><span class="soft-tag">ТОП 10</span></div><div id="leaderboard-list"><p class="empty">Загружаем рейтинг…</p></div><div class="personal-summary"><span>Действия <b id="personal-actions">0</b></span><span>Постройки <b id="personal-buildings">0</b></span><span>Репутация <b id="personal-reputation">0</b></span></div></section>
           <section class="panel activity">
             <div class="section-heading"><div><span class="eyebrow">ЧТО ПРОИСХОДИТ</span><h2>Летопись города</h2></div><span class="live-dot"></span></div>
             <div id="activity-list"><p class="empty">Загружаем историю…</p></div>
@@ -66,7 +66,17 @@
           <article class="goal-card"><div class="goal-top"><span class="goal-icon">▤</span><b>Хранилище знаний</b><span id="goal-libraries-value">0 / 2</span></div><p>Открыть две библиотеки для жителей.</p><div class="goal-track"><i id="goal-libraries-bar"></i></div><small id="goal-libraries-status">В процессе</small></article>
         </div>
       </section>
-      <div id="notice" role="status" aria-live="polite">Подключаемся…</div>
+      <div class="game-extra-grid">
+        <section class="panel daily-board">
+          <div class="section-heading"><div><span class="eyebrow">ЗАДАНИЯ НА СЕГОДНЯ</span><h2>Поручения горожан</h2></div><span class="soft-tag">ОБНОВЛЯЮТСЯ ЕЖЕДНЕВНО</span></div>
+          <div id="daily-task-list"><p class="empty">Загружаем поручения…</p></div>
+        </section>
+        <section class="panel achievements">
+          <div class="section-heading"><div><span class="eyebrow">ТВОЙ ПУТЬ</span><h2>Достижения</h2></div><span class="soft-tag">ЛИЧНЫЕ НАГРАДЫ</span></div>
+          <div id="achievement-list"><p class="empty">Загружаем достижения…</p></div>
+        </section>
+      </div>
+            <div id="notice" role="status" aria-live="polite">Подключаемся…</div>
       <footer>Эверград · Мир создаётся совместными решениями игроков</footer>
     </main>
   </div>
