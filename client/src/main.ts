@@ -10,36 +10,68 @@ const SUPABASE_KEY = env.VITE_SUPABASE_ANON_KEY || 'sb_publishable_SDSPoD8bd3Ooq
 const db = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 type CloudCharacter = { x: number; y: number; hp: number };
-let activeUserId: string | null = null;
-let cloudCharacterLoadedFor: string | null = null;
+type TelegramWebAppUser = {
+  id: number;
+  username?: string;
+  first_name?: string;
+  last_name?: string;
+};
+type TelegramWebApp = {
+  initData: string;
+  initDataUnsafe: { user?: TelegramWebAppUser };
+  ready(): void;
+  expand(): void;
+};
+declare global {
+  interface Window { Telegram?: { WebApp?: TelegramWebApp } }
+}
+
+let telegramUserId: number | null = null;
+let telegramUsername = 'Путник';
+let cloudCharacterLoadedFor: number | null = null;
 let pendingCloudCharacter: CloudCharacter | null = null;
 let cloudSaveBusy = false;
 let cloudSaveQueued: CloudCharacter | null = null;
+const telegramApp = window.Telegram?.WebApp;
+const telegramInitData = telegramApp?.initData ?? '';
 
-async function loadCloudCharacter(userId: string) {
-  const { data, error } = await db.from('character_saves')
-    .select('x,y,hp')
-    .eq('user_id', userId)
-    .maybeSingle();
-  if (error) {
-    setAccountStatus('Облачное сохранение недоступно. Проверьте SQL и RLS.');
-    console.error('Cloud character load failed:', error);
-    return;
-  }
-  if (data) {
-    const character = data as CloudCharacter;
-    if (worldScene) worldScene.applyCloudSave(character);
-    else pendingCloudCharacter = character;
-    cloudCharacterLoadedFor = userId;
-    setAccountStatus('Персонаж загружен из облака');
-  } else {
-    cloudCharacterLoadedFor = userId;
-    setAccountStatus('Новый персонаж. Прогресс будет сохранён в облако');
-    if (worldScene) void saveCloudCharacter(userId, worldScene.getSaveData());
-  }
+function setAccountStatus(message: string) {
+  const node = document.querySelector<HTMLElement>('#account-status');
+  if (node) node.textContent = message;
 }
 
-async function saveCloudCharacter(userId: string, character: CloudCharacter) {
+async function telegramCloudRequest<T>(action: 'load' | 'save', character?: CloudCharacter): Promise<T | null> {
+  if (!telegramInitData) return null;
+  const { data, error } = await db.functions.invoke('telegram-player', {
+    body: { initData: telegramInitData, action, character }
+  });
+  if (error) {
+    console.error('Telegram cloud request failed:', error);
+    setAccountStatus('Ошибка облачного сохранения. Проверьте подключение игры.');
+    return null;
+  }
+  return data as T;
+}
+
+async function loadCloudCharacter(userId: number) {
+  const result = await telegramCloudRequest<{ character: CloudCharacter | null; user: TelegramWebAppUser }>('load');
+  if (!result) return;
+  if (result.user?.username) telegramUsername = '@' + result.user.username;
+  else if (result.user?.first_name) telegramUsername = result.user.first_name;
+  const nameNode = document.querySelector<HTMLElement>('#player-name');
+  if (nameNode) nameNode.textContent = telegramUsername;
+  if (result.character) {
+    if (worldScene) worldScene.applyCloudSave(result.character);
+    else pendingCloudCharacter = result.character;
+    setAccountStatus('Персонаж загружен из облака');
+  } else {
+    setAccountStatus('Новый персонаж. Облачное сохранение включено');
+    if (worldScene) void saveCloudCharacter(userId, worldScene.getSaveData());
+  }
+  cloudCharacterLoadedFor = userId;
+}
+
+async function saveCloudCharacter(userId: number, character: CloudCharacter) {
   cloudSaveQueued = character;
   if (cloudSaveBusy) return;
   cloudSaveBusy = true;
@@ -47,89 +79,35 @@ async function saveCloudCharacter(userId: string, character: CloudCharacter) {
     while (cloudSaveQueued) {
       const current = cloudSaveQueued;
       cloudSaveQueued = null;
-      const { error } = await db.from('character_saves').upsert({
-        user_id: userId,
-        x: current.x,
-        y: current.y,
-        hp: current.hp,
-        updated_at: new Date().toISOString()
-      }, { onConflict: 'user_id' });
-      if (error) {
-        setAccountStatus('Ошибка облачного сохранения');
-        console.error('Cloud character save failed:', error);
-        break;
-      }
-      setAccountStatus('Облачное сохранение включено');
+      const result = await telegramCloudRequest<{ ok: boolean }>('save', current);
+      if (!result?.ok) break;
+      setAccountStatus('Прогресс сохранён в облако');
     }
   } finally {
     cloudSaveBusy = false;
   }
 }
 
-function setAccountStatus(message: string) {
-  const node = document.querySelector<HTMLElement>('#account-status');
-  if (node) node.textContent = message;
-}
-
-async function handleAccountForm(event: SubmitEvent) {
-  event.preventDefault();
-  const form = event.currentTarget as HTMLFormElement;
-  const data = new FormData(form);
-  const email = String(data.get('email') || '').trim();
-  const password = String(data.get('password') || '');
-  const action = (event.submitter as HTMLButtonElement | null)?.value;
-  if (!email || password.length < 8) {
-    setAccountStatus('Введите email и пароль минимум из 8 символов');
+function setupTelegramPlayer() {
+  if (!telegramApp || !telegramInitData) {
+    setAccountStatus('Откройте игру через Telegram, чтобы сохранить персонажа');
+    const nameNode = document.querySelector<HTMLElement>('#player-name');
+    if (nameNode) nameNode.textContent = 'Гость';
     return;
   }
-  const buttons = form.querySelectorAll<HTMLButtonElement>('button');
-  buttons.forEach(button => button.disabled = true);
-  try {
-    const result = action === 'signup'
-      ? await db.auth.signUp({ email, password })
-      : await db.auth.signInWithPassword({ email, password });
-    if (result.error) throw result.error;
-    if (result.data.user && !result.data.session && action === 'signup') {
-      setAccountStatus('Проверьте почту и подтвердите регистрацию');
-    } else {
-      setAccountStatus('Аккаунт подключён');
-    }
-  } catch (error) {
-    setAccountStatus(error instanceof Error ? error.message : 'Не удалось подключить аккаунт');
-  } finally {
-    buttons.forEach(button => button.disabled = false);
+  telegramApp.ready();
+  telegramApp.expand();
+  const user = telegramApp.initDataUnsafe.user;
+  if (!user?.id) {
+    setAccountStatus('Telegram не передал данные пользователя');
+    return;
   }
-}
-
-function setupAccount() {
-  const form = document.querySelector<HTMLFormElement>('#account-form');
-  form?.addEventListener('submit', event => void handleAccountForm(event));
-  document.querySelector<HTMLButtonElement>('#signout')?.addEventListener('click', async () => {
-    const { error } = await db.auth.signOut();
-    if (error) setAccountStatus('Не удалось выйти из аккаунта');
-  });
-  void db.auth.getSession().then(({ data }) => {
-    activeUserId = data.session?.user.id ?? null;
-    cloudCharacterLoadedFor = null;
-    if (activeUserId) {
-      setAccountStatus('Выполняется загрузка персонажа…');
-      void loadCloudCharacter(activeUserId);
-    } else {
-      setAccountStatus('Войдите или зарегистрируйтесь для облачного сохранения');
-    }
-  });
-  db.auth.onAuthStateChange((_event, session) => {
-    const nextUserId = session?.user.id ?? null;
-    if (nextUserId === activeUserId) return;
-    activeUserId = nextUserId;
-    cloudCharacterLoadedFor = null;
-    if (nextUserId) {
-      setAccountStatus('Выполняется загрузка персонажа…');
-      window.setTimeout(() => void loadCloudCharacter(nextUserId), 0);
-    } else {
-      setAccountStatus('Вы вышли. Локальное сохранение продолжает работать');
-    }
-  });
+  telegramUserId = user.id;
+  telegramUsername = user.username ? '@' + user.username : (user.first_name || 'Путник');
+  const nameNode = document.querySelector<HTMLElement>('#player-name');
+  if (nameNode) nameNode.textContent = telegramUsername;
+  setAccountStatus('Проверяем Telegram-профиль…');
+  void loadCloudCharacter(user.id);
 }
 
 
@@ -411,7 +389,7 @@ class Dungeon extends Phaser.Scene {
       try {
         localStorage.setItem(SAVE_KEY, JSON.stringify(snapshot));
       } catch { /* Storage may be unavailable in private browsing. */ }
-      if (activeUserId && cloudCharacterLoadedFor === activeUserId) void saveCloudCharacter(activeUserId, snapshot);
+      if (telegramUserId && cloudCharacterLoadedFor === telegramUserId) void saveCloudCharacter(telegramUserId, snapshot);
     }
 
     // Presence payloads carry the latest position. Throttle updates to avoid flooding Realtime.
@@ -421,7 +399,7 @@ class Dungeon extends Phaser.Scene {
       lastSentX = this.hero.x;
       lastSentY = this.hero.y;
       void world.track({
-        player_id: playerId, name: 'Путник',
+        player_id: playerId, name: telegramUsername,
         x: Math.round(this.hero.x), y: Math.round(this.hero.y),
         updated_at: new Date().toISOString()
       });
@@ -456,7 +434,7 @@ class Dungeon extends Phaser.Scene {
     remotePlayers.delete(id);
   }
 }
-setupAccount();
+setupTelegramPlayer();
 
 new Phaser.Game({
   type: Phaser.AUTO,
@@ -499,7 +477,7 @@ world
       if (status) status.textContent = 'Подключено к общему миру';
       await world.track({
         player_id: playerId,
-        name: 'Путник',
+        name: telegramUsername,
         x: Math.round(worldScene?.hero.x ?? 432),
         y: Math.round(worldScene?.hero.y ?? 300),
         joined_at: new Date().toISOString()
