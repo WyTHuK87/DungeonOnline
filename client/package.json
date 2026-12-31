@@ -1,0 +1,19 @@
+{
+  "name": "@dungeononline/client",
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@dungeononline/shared": "0.1.0",
+    "phaser": "^3.90.0",
+    "@telegram-apps/sdk": "^2.11.3"
+  },
+  "devDependencies": {
+    "vite": "^6.0.7",
+    "typescript": "^5.7.3"
+  }
+}
