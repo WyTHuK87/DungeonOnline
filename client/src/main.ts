@@ -19,6 +19,7 @@ type City = {
   updated_at: string;
 };
 type CityEvent = { id: number; display_name: string; action: string; message: string; created_at: string };
+type Contribution = { telegram_id?: number; display_name?: string; wood_gathered: number; stone_gathered: number; knowledge_added: number; buildings_built: number; total_actions: number };
 type TelegramUser = { id: number; username?: string; first_name?: string };
 type TelegramWebApp = {
   initData: string;
@@ -66,6 +67,42 @@ function renderCity(city: City) {
   setText('research-label', progress + ' / 50 знаний до следующего уровня');
 }
 
+function renderLeaderboard(entries: Contribution[]) {
+  const list = $('#leaderboard-list');
+  if (!list) return;
+  list.replaceChildren();
+  if (!entries.length) {
+    const empty = document.createElement('p');
+    empty.className = 'empty';
+    empty.textContent = 'Пока никто не внёс вклад. Таблица начнёт заполняться после первых действий.';
+    list.append(empty);
+    return;
+  }
+  entries.forEach((entry, index) => {
+    const row = document.createElement('div');
+    row.className = 'leader-row';
+    const rank = document.createElement('span');
+    rank.className = 'leader-rank';
+    rank.textContent = String(index + 1).padStart(2, '0');
+    const identity = document.createElement('div');
+    identity.className = 'leader-identity';
+    const name = document.createElement('b');
+    name.textContent = entry.display_name || 'Житель';
+    const detail = document.createElement('small');
+    detail.textContent = entry.total_actions + ' действий · ' + entry.buildings_built + ' построек';
+    identity.append(name, detail);
+    const score = document.createElement('strong');
+    score.textContent = String(entry.total_actions);
+    row.append(rank, identity, score);
+    list.append(row);
+  });
+}
+
+function renderPersonalStats(personal: Contribution | null) {
+  setText('personal-actions', personal?.total_actions ?? 0);
+  setText('personal-buildings', personal?.buildings_built ?? 0);
+}
+
 function renderEvents(events: CityEvent[]) {
   const list = $('#activity-list');
   if (!list) return;
@@ -110,9 +147,11 @@ async function request<T>(action: string, extra: Record<string, unknown> = {}): 
 
 async function loadCity(showNotice = false) {
   try {
-    const result = await request<{ city: City; events: CityEvent[] }>('city-load');
+    const result = await request<{ city: City; events: CityEvent[]; leaders: Contribution[]; personal: Contribution | null }>('city-load');
     renderCity(result.city);
     renderEvents(result.events);
+    renderLeaderboard(result.leaders);
+    renderPersonalStats(result.personal);
     if (showNotice) status('Общий мир синхронизирован');
   } catch (error) {
     status(error instanceof Error ? error.message : 'Не удалось загрузить город', true);
