@@ -5,3 +5,36 @@ create policy "presence readable by everyone" on public.world_presence for selec
 create policy "presence insert allowed" on public.world_presence for insert with check (true);
 create policy "presence update allowed" on public.world_presence for update using (true) with check (true);
 alter publication supabase_realtime add table public.world_presence;
+
+
+-- Per-account character save. Each authenticated user can read/write only their own row.
+create table if not exists public.character_saves (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  x real not null default 432,
+  y real not null default 300,
+  hp integer not null default 100 check (hp between 1 and 100),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.character_saves enable row level security;
+
+drop policy if exists "Players can read their own character" on public.character_saves;
+create policy "Players can read their own character"
+  on public.character_saves for select
+  to authenticated
+  using (auth.uid() = user_id);
+
+drop policy if exists "Players can create their own character" on public.character_saves;
+create policy "Players can create their own character"
+  on public.character_saves for insert
+  to authenticated
+  with check (auth.uid() = user_id);
+
+drop policy if exists "Players can update their own character" on public.character_saves;
+create policy "Players can update their own character"
+  on public.character_saves for update
+  to authenticated
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+grant select, insert, update on public.character_saves to authenticated;
