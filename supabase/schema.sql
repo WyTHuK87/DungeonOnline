@@ -38,3 +38,19 @@ create policy "Players can update their own character"
   with check (auth.uid() = user_id);
 
 grant select, insert, update on public.character_saves to authenticated;
+
+
+-- Telegram identity is verified by the Edge Function using the bot token.
+-- The browser cannot read or write this table directly; only service-role Edge Function access is allowed.
+create table if not exists public.telegram_characters (
+  telegram_id bigint primary key,
+  username text,
+  first_name text,
+  last_name text,
+  x real not null default 432,
+  y real not null default 300,
+  hp integer not null default 100 check (hp between 1 and 100),
+  updated_at timestamptz not null default now()
+);
+alter table public.telegram_characters enable row level security;
+revoke all on public.telegram_characters from anon, authenticated;
