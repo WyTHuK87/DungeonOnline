@@ -27,6 +27,10 @@ class Dungeon extends Phaser.Scene {
   hero!: Phaser.GameObjects.Arc;
   keys!: Record<string, Phaser.Input.Keyboard.Key>;
   cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
+  joystickVector = new Phaser.Math.Vector2(0, 0);
+  joystickPointer: Phaser.Input.Pointer | null = null;
+  joystickBase!: Phaser.GameObjects.Arc;
+  joystickKnob!: Phaser.GameObjects.Arc;
 
   create() {
     worldScene = this;
@@ -54,18 +58,64 @@ class Dungeon extends Phaser.Scene {
       .setStrokeStyle(5, 0xa9c4df);
     this.cursors = this.input.keyboard!.createCursorKeys();
     this.keys = this.input.keyboard!.addKeys('W,A,S,D') as Record<string, Phaser.Input.Keyboard.Key>;
+
+    // On-screen joystick for touch devices. It lives inside the game canvas,
+    // so it scales together with the world on phones and tablets.
+    const stickX = 92;
+    const stickY = h - 92;
+    this.joystickBase = this.add.circle(stickX, stickY, 48, 0xaaa0bd, 0.22)
+      .setStrokeStyle(3, 0xd8c8ed, 0.65).setDepth(1000);
+    this.joystickKnob = this.add.circle(stickX, stickY, 21, 0xd8c8ed, 0.72)
+      .setStrokeStyle(2, 0xffffff, 0.8).setDepth(1001);
+
+    const moveStick = (pointer: Phaser.Input.Pointer) => {
+      const dx = pointer.x - stickX;
+      const dy = pointer.y - stickY;
+      const distance = Math.min(42, Math.hypot(dx, dy));
+      const angle = Math.atan2(dy, dx);
+      this.joystickKnob.setPosition(
+        stickX + Math.cos(angle) * distance,
+        stickY + Math.sin(angle) * distance
+      );
+      this.joystickVector.set(
+        Math.cos(angle) * distance / 42,
+        Math.sin(angle) * distance / 42
+      );
+    };
+
+    this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+      if (pointer.x < this.scale.width * 0.48 && pointer.y > this.scale.height * 0.48) {
+        this.joystickPointer = pointer;
+        moveStick(pointer);
+      }
+    });
+    this.input.on('pointermove', (pointer: Phaser.Input.Pointer) => {
+      if (this.joystickPointer === pointer && pointer.isDown) moveStick(pointer);
+    });
+    const releaseStick = (pointer: Phaser.Input.Pointer) => {
+      if (this.joystickPointer === pointer) {
+        this.joystickPointer = null;
+        this.joystickVector.set(0, 0);
+        this.joystickKnob.setPosition(stickX, stickY);
+      }
+    };
+    this.input.on('pointerup', releaseStick);
+    this.input.on('pointerupoutside', releaseStick);
   }
 
   update() {
     const speed = 3;
-    const left = this.cursors.left.isDown || this.keys.A.isDown;
-    const right = this.cursors.right.isDown || this.keys.D.isDown;
-    const up = this.cursors.up.isDown || this.keys.W.isDown;
-    const down = this.cursors.down.isDown || this.keys.S.isDown;
-    if (left) this.hero.x -= speed;
-    if (right) this.hero.x += speed;
-    if (up) this.hero.y -= speed;
-    if (down) this.hero.y += speed;
+    const keyboardX = Number(this.cursors.right.isDown || this.keys.D.isDown)
+      - Number(this.cursors.left.isDown || this.keys.A.isDown);
+    const keyboardY = Number(this.cursors.down.isDown || this.keys.S.isDown)
+      - Number(this.cursors.up.isDown || this.keys.W.isDown);
+    const moveX = keyboardX || this.joystickVector.x;
+    const moveY = keyboardY || this.joystickVector.y;
+    const magnitude = Math.hypot(moveX, moveY);
+    if (magnitude > 0) {
+      this.hero.x += moveX / Math.max(1, magnitude) * speed;
+      this.hero.y += moveY / Math.max(1, magnitude) * speed;
+    }
     this.hero.x = Phaser.Math.Clamp(this.hero.x, 34, this.scale.width - 34);
     this.hero.y = Phaser.Math.Clamp(this.hero.y, 55, this.scale.height - 34);
 
