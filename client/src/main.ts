@@ -11,6 +11,8 @@ const db = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 type CloudCharacter = { x: number; y: number; hp: number };
 let activeUserId: string | null = null;
+let cloudCharacterLoadedFor: string | null = null;
+let pendingCloudCharacter: CloudCharacter | null = null;
 let cloudSaveBusy = false;
 let cloudSaveQueued: CloudCharacter | null = null;
 
@@ -24,10 +26,14 @@ async function loadCloudCharacter(userId: string) {
     console.error('Cloud character load failed:', error);
     return;
   }
-  if (data && worldScene) {
-    worldScene.applyCloudSave(data as CloudCharacter);
+  if (data) {
+    const character = data as CloudCharacter;
+    if (worldScene) worldScene.applyCloudSave(character);
+    else pendingCloudCharacter = character;
+    cloudCharacterLoadedFor = userId;
     setAccountStatus('Персонаж загружен из облака');
   } else {
+    cloudCharacterLoadedFor = userId;
     setAccountStatus('Новый персонаж. Прогресс будет сохранён в облако');
     if (worldScene) void saveCloudCharacter(userId, worldScene.getSaveData());
   }
@@ -104,6 +110,7 @@ function setupAccount() {
   });
   void db.auth.getSession().then(({ data }) => {
     activeUserId = data.session?.user.id ?? null;
+    cloudCharacterLoadedFor = null;
     if (activeUserId) {
       setAccountStatus('Выполняется загрузка персонажа…');
       void loadCloudCharacter(activeUserId);
@@ -115,6 +122,7 @@ function setupAccount() {
     const nextUserId = session?.user.id ?? null;
     if (nextUserId === activeUserId) return;
     activeUserId = nextUserId;
+    cloudCharacterLoadedFor = null;
     if (nextUserId) {
       setAccountStatus('Выполняется загрузка персонажа…');
       window.setTimeout(() => void loadCloudCharacter(nextUserId), 0);
@@ -212,6 +220,11 @@ class Dungeon extends Phaser.Scene {
       14, 0xd7b27c
     ).setStrokeStyle(4, 0x526783).setDepth(20);
     this.hp = saved?.hp ?? this.maxHp;
+    if (pendingCloudCharacter) {
+      const cloud = pendingCloudCharacter;
+      pendingCloudCharacter = null;
+      this.applyCloudSave(cloud);
+    }
     this.add.arc(this.hero.x, this.hero.y - 5, 14, 180, 360, false, 0x526783)
       .setStrokeStyle(5, 0xa9c4df).setDepth(21);
 
@@ -398,7 +411,7 @@ class Dungeon extends Phaser.Scene {
       try {
         localStorage.setItem(SAVE_KEY, JSON.stringify(snapshot));
       } catch { /* Storage may be unavailable in private browsing. */ }
-      if (activeUserId) void saveCloudCharacter(activeUserId, snapshot);
+      if (activeUserId && cloudCharacterLoadedFor === activeUserId) void saveCloudCharacter(activeUserId, snapshot);
     }
 
     // Presence payloads carry the latest position. Throttle updates to avoid flooding Realtime.
