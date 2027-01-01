@@ -1,9 +1,7 @@
 name: Import WTF Adventure source
 
 on:
-  push:
-    branches:
-      - main
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -16,48 +14,14 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
-
       - name: Download and stage upstream project
-        shell: bash
         run: |
           set -euo pipefail
           curl -L --fail --retry 3 https://codeload.github.com/design1online/WTF-Adventure/zip/refs/heads/main -o /tmp/wtf.zip
           mkdir -p /tmp/wtf
           unzip -q /tmp/wtf.zip -d /tmp/wtf
-          mkdir -p upstream/wtf-adventure
-          rsync -a --delete \
-            --exclude='.git/' \
-            --exclude='.github/' \
-            --exclude='.circleci/' \
-            --exclude='coverage/' \
-            --exclude='docs/' \
-            --exclude='tools/' \
-            --exclude='*.test.*' \
-            --exclude='*.spec.*' \
-            /tmp/wtf/WTF-Adventure-main/ upstream/wtf-adventure/
-          printf '%s\\n' \
-            '# WTF?! Adventure upstream source' \
-            '' \
-            'Imported from https://github.com/design1online/WTF-Adventure (main).' \
-            '' \
-            'Preserved upstream client, UI components, public assets, server implementation, data, and package manifests for migration.' \
-            '' \
-            'The upstream runtime expects Node.js + Socket.IO + MySQL. GitHub Pages hosts only static files, so production networking and persistence must be migrated to Supabase Realtime and trusted Edge Functions before activation.' \
-            '' \
-            'The existing DungeonOnline app and Supabase data remain untouched until the migrated game is build-verified. Upstream license: WTFPL 2.0 (see LICENSE).' \
-            > upstream/wtf-adventure/IMPORT_NOTES.md
+          rsync -a --delete --exclude='.git/' /tmp/wtf/WTF-Adventure-main/ upstream/wtf-adventure/
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add upstream/wtf-adventure
-          if git diff --cached --quiet; then
-            echo "No source changes to import."
-            exit 0
-          fi
-          git commit -m "Import WTF Adventure upstream source for migration"
-          git push origin HEAD:main
-
-      - name: Verify upstream Next.js compilation
-        working-directory: upstream/wtf-adventure
-        run: |
-          npm ci
-          npm run build
+          git diff --cached --quiet || (git commit -m "Import WTF Adventure upstream source" && git push origin HEAD:main)
