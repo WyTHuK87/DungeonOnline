@@ -102,3 +102,130 @@ body {
         transform-origin: top left;
     }
 }
+
+
+/* Compact phone layout: keep the original 490x266 game coordinate
+   system, then fit the whole scene into the available Telegram viewport. */
+@media screen and (max-width: 767px) {
+    html,
+    body {
+        width: 100%;
+        height: 100%;
+        min-height: 100%;
+        margin: 0;
+        overflow: hidden !important;
+    }
+
+    body {
+        position: fixed;
+        inset: 0;
+        padding: 0;
+    }
+
+    #container {
+        position: fixed !important;
+        width: 490px !important;
+        height: 266px !important;
+        max-width: none !important;
+        max-height: none !important;
+        left: 50% !important;
+        top: 50% !important;
+        margin: 0 !important;
+        transform: translate(-50%, -50%) scale(min(calc((100vw - 12px) / 490), calc((100dvh - 12px) / 266))) !important;
+        transform-origin: center center !important;
+    }
+
+    #border {
+        position: absolute !important;
+        box-sizing: border-box;
+        width: 490px !important;
+        height: 260px !important;
+        left: 50% !important;
+        top: 0 !important;
+        margin-left: -245px !important;
+        padding: 5px !important;
+        border: 0 !important;
+        background: url("/DungeonOnline/img/1/border.png") no-repeat 0 0;
+        background-size: 100% 100% !important;
+    }
+
+    #hud {
+        width: 482px !important;
+        margin-top: 42% !important;
+    }
+
+    #hud-bar {
+        height: 45px !important;
+        font-size: 10px !important;
+    }
+
+    #hud-bar-right,
+    #hud-bar-left {
+        padding: 2px !important;
+    }
+
+    #hud-bar-center {
+        padding-right: 120px !important;
+        padding-left: 120px !important;
+    }
+
+    #chat-bar,
+    #world-bar {
+        margin-top: 18% !important;
+        max-width: 30% !important;
+    }
+
+    #chat-bar {
+        right: 2px !important;
+    }
+
+    #world-bar {
+        left: 2px !important;
+    }
+
+    #chat {
+        max-width: 100% !important;
+    }
+
+    #wta-online-bar {
+        top: 3px !important;
+        max-width: 88vw !important;
+        gap: 6px !important;
+        padding: 4px 8px !important;
+        border-radius: 12px !important;
+        font-size: 10px !important;
+    }
+
+    .telegram-mobile-controls {
+        left: max(8px, env(safe-area-inset-left, 0px)) !important;
+        bottom: max(8px, env(safe-area-inset-bottom, 0px)) !important;
+        width: 108px !important;
+        height: 108px !important;
+    }
+
+    .telegram-dpad {
+        width: 108px !important;
+        height: 108px !important;
+        grid-template-columns: repeat(3, 35px) !important;
+        grid-template-rows: repeat(3, 35px) !important;
+        gap: 1px !important;
+    }
+
+    .telegram-dpad button {
+        border-radius: 10px !important;
+        font-size: 20px !important;
+    }
+
+    #hud-chat-input {
+        font-size: 16px !important;
+        padding: 7px !important;
+    }
+}
+
+@media screen and (max-width: 767px) and (orientation: portrait) {
+    /* The game remains usable in portrait; fit the full landscape scene
+       instead of cropping its sides or enlarging its controls. */
+    #container {
+        transform: translate(-50%, -50%) scale(min(calc((100vw - 12px) / 490), calc((100dvh - 12px) / 266))) !important;
+    }
+}
