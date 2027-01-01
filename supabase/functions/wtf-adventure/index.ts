@@ -240,15 +240,51 @@ Deno.serve(async (req) => {
             edible: false,
             equippable: false,
           });
-          send(socket, [6, 0, [
-            [null, null, -1, null, -1],
-            [null, null, -1, null, -1],
-            [null, null, -1, null, -1],
-            [null, null, -1, null, -1],
-            [null, null, -1, null, -1],
-          ]]);
-          send(socket, [22, 0, [20, Array.from({ length: 20 }, emptySlot)]]);
-          send(socket, [25, 0, { quests: [], achievements: [] }]);
+          const equipmentSlots = ["armour", "weapon", "pendant", "ring", "boots"];
+          const savedEquipment = player.equipment ?? {};
+          const equipmentInfo = equipmentSlots.map((slot, index) => {
+            const item = Array.isArray(savedEquipment)
+              ? savedEquipment[index]
+              : savedEquipment[slot];
+            if (Array.isArray(item)) {
+              return [
+                item[0] ?? null,
+                item[1] ?? null,
+                item[2] ?? -1,
+                item[3] ?? null,
+                item[4] ?? -1,
+              ];
+            }
+            if (item && typeof item === "object") {
+              return [
+                item.name ?? null,
+                item.string ?? item.description ?? null,
+                item.count ?? -1,
+                item.ability ?? null,
+                item.abilityLevel ?? -1,
+              ];
+            }
+            return [null, null, -1, null, -1];
+          });
+          const savedInventory = Array.isArray(player.inventory) ? player.inventory : [];
+          const inventoryInfo = Array.from({ length: Math.max(20, savedInventory.length) }, (_, index) => {
+            const item = savedInventory[index];
+            if (!item || typeof item !== "object") return emptySlot();
+            return {
+              name: item.name ?? null,
+              count: Number.isFinite(Number(item.count)) ? Number(item.count) : -1,
+              ability: item.ability ?? -1,
+              abilityLevel: item.abilityLevel ?? -1,
+              edible: Boolean(item.edible),
+              equippable: Boolean(item.equippable),
+            };
+          });
+          send(socket, [6, 0, equipmentInfo]);
+          send(socket, [22, 0, [inventoryInfo.length, inventoryInfo]]);
+          send(socket, [25, 0, {
+            quests: Array.isArray(player.quests) ? player.quests : [],
+            achievements: Array.isArray(player.achievements) ? player.achievements : [],
+          }]);
 
           await sendOnline();
           return;
