@@ -184,7 +184,10 @@ Deno.serve(async (req) => {
     });
 
     const sendOnline = async () => {
-      send(socket, { type: "online", players: await onlinePlayers() });
+      const players = await onlinePlayers();
+      send(socket, { type: "online", players });
+      if (ready) send(socket, [17, players.length]);
+      await broadcast({ kind: "online", players });
     };
 
     socket.onopen = async () => {
@@ -250,6 +253,7 @@ Deno.serve(async (req) => {
             send(socket, packetData);
             await updatePresence();
             await broadcast({ packet: packetData, kind: "movement", telegram_id: user.id });
+            await sendOnline();
           } else {
             send(socket, [9, [4, [instanceId, player.x, player.y, true, false]]]);
           }
@@ -286,7 +290,9 @@ Deno.serve(async (req) => {
     socket.onclose = async () => {
       try {
         await admin.from("adventure_presence").delete().eq("telegram_id", user.id);
+        const players = await onlinePlayers();
         await broadcast({ kind: "presence", telegram_id: user.id, online: false });
+        await broadcast({ kind: "online", players });
       } catch (error) {
         console.error("presence cleanup:", error);
       } finally {
