@@ -148,6 +148,7 @@ Deno.serve(async (req) => {
     const { socket, response } = Deno.upgradeWebSocket(req);
     let introduced = false;
     let ready = false;
+    let lastPresenceWrite = Date.now();
     let closedResolve: (() => void) | null = null;
     const closed = new Promise<void>((resolve) => { closedResolve = resolve; });
     (globalThis as unknown as { EdgeRuntime?: { waitUntil: (p: Promise<unknown>) => void } })
@@ -251,9 +252,11 @@ Deno.serve(async (req) => {
             player = { ...player, x: moved.x, y: moved.y };
             const packetData = [9, [4, [instanceId, moved.x, moved.y, false, false]]];
             send(socket, packetData);
-            await updatePresence();
+            if (Date.now() - lastPresenceWrite > 2000) {
+              await updatePresence();
+              lastPresenceWrite = Date.now();
+            }
             await broadcast({ packet: packetData, kind: "movement", telegram_id: user.id });
-            await sendOnline();
           } else {
             send(socket, [9, [4, [instanceId, player.x, player.y, true, false]]]);
           }
