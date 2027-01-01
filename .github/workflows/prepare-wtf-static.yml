@@ -1,4 +1,4 @@
-name: Prepare WTF Adventure for static hosting # v3: static export after Supabase transport and NPC integration
+name: Prepare WTF Adventure for static hosting # v4: fix online players component alias for static export
 
 on:
   push:
