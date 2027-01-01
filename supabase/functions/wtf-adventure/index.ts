@@ -96,13 +96,6 @@ Deno.serve(async (req) => {
     }, { onConflict: "telegram_id" });
     if (identityError) throw identityError;
 
-    const { data: telegramCharacter, error: characterError } = await admin
-      .from("telegram_characters")
-      .select("x,y,hp")
-      .eq("telegram_id", user.id)
-      .single();
-    if (characterError) throw characterError;
-
     let { data: player, error: playerError } = await admin.from("adventure_players")
       .select("*").eq("telegram_id", user.id).maybeSingle();
     if (playerError) throw playerError;
@@ -111,9 +104,9 @@ Deno.serve(async (req) => {
       const inserted = await admin.from("adventure_players").insert({
         telegram_id: user.id,
         display_name: displayName,
-        x: telegramCharacter.x,
-        y: telegramCharacter.y,
-        hp: telegramCharacter.hp,
+        x: 17,
+        y: 555,
+        hp: 100,
       }).select("*").single();
       if (inserted.error) throw inserted.error;
       player = inserted.data;
@@ -228,11 +221,32 @@ Deno.serve(async (req) => {
         if (packet === 7 && introduced) {
           ready = true;
           await updatePresence();
+          const { data: npcRows, error: npcError } = await admin.from("adventure_entities")
+            .select("entity_id")
+            .eq("map_id", player.map_id)
+            .eq("entity_type", "npc")
+            .limit(100);
+          if (npcError) throw npcError;
+          send(socket, [4, (npcRows || []).map((row) => Number(row.entity_id))]);
           await sendOnline();
           return;
         }
 
         if (!introduced || !ready) return;
+
+        if (packet === 5 && Array.isArray(data)) {
+          const ids = data.map((id) => String(id)).filter((id) => /^\\d+$/.test(id));
+          if (ids.length) {
+            const { data: entities, error } = await admin.from("adventure_entities")
+              .select("entity_id,state")
+              .eq("map_id", player.map_id)
+              .eq("entity_type", "npc")
+              .in("entity_id", ids);
+            if (error) throw error;
+            for (const entity of entities || []) send(socket, [3, entity.state]);
+          }
+          return;
+        }
 
         if (packet === 9 && Array.isArray(data) && Number(data[0]) === 2) {
           const targetX = Number(data[1]);
