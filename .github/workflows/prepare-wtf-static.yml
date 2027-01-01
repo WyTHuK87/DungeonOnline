@@ -1,4 +1,4 @@
-name: Prepare WTF Adventure for static hosting
+name: Prepare WTF Adventure for static hosting # v2: serialized main-branch migration
 
 on:
   push:
