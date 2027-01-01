@@ -322,3 +322,51 @@ body {
         -webkit-tap-highlight-color: transparent;
     }
 }
+
+/* Landscape Android phones use a touch-first breakpoint even when their
+   CSS viewport is wider than 767px. Reserve a slim rail for the D-pad and
+   scale the original 490x266 scene into the remaining viewport. */
+@media screen and (pointer: coarse) and (orientation: landscape) and (max-width: 1000px) {
+    #container {
+        position: fixed !important;
+        width: 490px !important;
+        height: 266px !important;
+        max-width: none !important;
+        max-height: none !important;
+        left: calc(50% + 56px) !important;
+        top: 50% !important;
+        margin: 0 !important;
+        transform: translate(-50%, -50%) scale(min(calc((100vw - 112px) / 490), calc((100dvh - 12px) / 266))) !important;
+        transform-origin: center center !important;
+    }
+
+    #border {
+        position: absolute !important;
+        box-sizing: border-box;
+        width: 490px !important;
+        height: 260px !important;
+        left: 50% !important;
+        top: 0 !important;
+        margin-left: -245px !important;
+        padding: 5px !important;
+        border: 0 !important;
+        background: url("/DungeonOnline/img/1/border.png") no-repeat 0 0;
+        background-size: 100% 100% !important;
+    }
+
+    .telegram-mobile-controls {
+        left: max(8px, env(safe-area-inset-left, 0px)) !important;
+        bottom: max(8px, env(safe-area-inset-bottom, 0px)) !important;
+        width: 92px !important;
+        height: 92px !important;
+    }
+
+    .telegram-dpad {
+        width: 92px !important;
+        height: 92px !important;
+        grid-template-columns: repeat(3, 30px) !important;
+        grid-template-rows: repeat(3, 30px) !important;
+        gap: 1px !important;
+    }
+}
+
