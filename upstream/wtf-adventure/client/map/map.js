@@ -121,8 +121,8 @@ export default class Map {
   async loadTilesets() {
     const scale = this.renderer.getScale();
     log.debug('Map - loadTilesets()', scale);
-    const tileset2 = await this.loadTileset(`/img/2/tilesheet.png`);
-    const tileset3 = await this.loadTileset(`/img/3/tilesheet.png`);
+    const tileset2 = await this.loadTileset(`/DungeonOnline/img/2/tilesheet.png`);
+    const tileset3 = await this.loadTileset(`/DungeonOnline/img/3/tilesheet.png`);
     this.tilesets.push(tileset2);
     this.tilesets.push(tileset3);
     this.renderer.setTileset(this.tilesets[scale - 2]);
