@@ -248,6 +248,28 @@ Deno.serve(async (req) => {
           return;
         }
 
+        if (packet === 13 && Array.isArray(data) && Number(data[0]) === 0) {
+          const targetId = String(data[1] ?? "");
+          if (!/^\\d+$/.test(targetId)) return;
+          const { data: npc, error } = await admin.from("adventure_entities")
+            .select("state")
+            .eq("map_id", player.map_id)
+            .eq("entity_type", "npc")
+            .eq("entity_id", targetId)
+            .maybeSingle();
+          if (error) throw error;
+          if (!npc?.state) return;
+          const npcState = npc.state;
+          const distance = Math.abs(Number(player.x) - Number(npcState.x))
+            + Math.abs(Number(player.y) - Number(npcState.y));
+          if (distance > 2) return;
+          const dialogue = Array.isArray(npcState.text)
+            ? npcState.text
+            : (typeof npcState.text === "string" ? [npcState.text] : ["Привет, путник. Осмотрись вокруг!"]);
+          send(socket, [32, 0, { id: Number(targetId), text: dialogue }]);
+          return;
+        }
+
         if (packet === 9 && Array.isArray(data) && Number(data[0]) === 2) {
           const targetX = Number(data[1]);
           const targetY = Number(data[2]);
