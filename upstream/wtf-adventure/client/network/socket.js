@@ -20,7 +20,9 @@ class AdventureConnection {
         if (payload?.packet) {
           this.emitLocal('message', JSON.stringify(payload.packet));
         }
-        if (payload?.kind === 'presence') {
+        if (payload?.kind === 'online') {
+          window.dispatchEvent(new CustomEvent('wta-online', { detail: payload.players || [] }));
+        } else if (payload?.kind === 'presence') {
           window.dispatchEvent(new CustomEvent('wta-presence', { detail: payload }));
         }
       });
