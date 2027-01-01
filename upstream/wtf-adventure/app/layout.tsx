@@ -1,4 +1,5 @@
 import '@/styles/globals.scss';
+import Script from 'next/script';
 import type { Metadata } from 'next';
 import * as config from '@/client/config.json';
 import Providers from '@/client/contexts/providers';
@@ -57,6 +58,7 @@ export default function RootLayout({
   return (
     <html lang="ru">
       <body>
+        <Script src="https://telegram.org/js/telegram-web-app.js?62" strategy="beforeInteractive" />
         <Providers>
           {children}
         </Providers>
