@@ -1,0 +1,125 @@
+name: Prepare WTF Adventure for static hosting
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/prepare-wtf-static.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Configure static export and GitHub Pages paths
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="upstream/wtf-adventure"
+          cat > "$ROOT/next.config.js" <<'EOF'
+          /** @type {import('next').NextConfig} */
+          const path = require('path');
+
+          const nextConfig = {
+            output: 'export',
+            basePath: '/DungeonOnline',
+            assetPrefix: '/DungeonOnline/',
+            trailingSlash: true,
+            images: { unoptimized: true },
+            sassOptions: {
+              includePaths: [path.join(__dirname, 'app/styles')],
+            },
+          };
+
+          module.exports = nextConfig;
+          EOF
+
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          root = Path("upstream/wtf-adventure")
+          config_path = root / "client/config.json"
+          config = json.loads(config_path.read_text())
+          config["url"] = "https://wythuk87.github.io/DungeonOnline/"
+          config["favicon"] = "/DungeonOnline/img/favicon.png?v=2.0"
+          config_path.write_text(json.dumps(config, ensure_ascii=False, indent=2) + "\n")
+
+          layout_path = root / "app/layout.tsx"
+          layout = layout_path.read_text()
+          layout = layout.replace("import { Inter } from 'next/font/google';\n", "")
+          layout = layout.replace("const inter = Inter({ subsets: ['latin'] });\n", "")
+          layout = layout.replace('<body className={inter.className}>', '<body>')
+          layout = layout.replace('<html lang="en">', '<html lang="ru">')
+          layout_path.write_text(layout)
+
+          # The worker path in the upstream client targets a server-only route.
+          # The static Pages build uses the same JSON loader as the non-worker fallback.
+          client_index = root / "client/index.js"
+          source = client_index.read_text()
+          source = source.replace("return !!this.window.Worker;", "return false;")
+          client_index.write_text(source)
+
+          folders = [root / "client", root / "components", root / "app/styles"]
+          suffixes = {".js", ".jsx", ".ts", ".tsx", ".scss", ".css"}
+          replacements = [
+              ('"/img/', '"/DungeonOnline/img/'),
+              ("'/img/", "'/DungeonOnline/img/"),
+              ('"/audio/', '"/DungeonOnline/audio/'),
+              ("'/audio/", "'/DungeonOnline/audio/"),
+              ('"/data/', '"/DungeonOnline/data/'),
+              ("'/data/", "'/DungeonOnline/data/"),
+          ]
+          for folder in folders:
+              for path in folder.rglob("*"):
+                  if path.is_file() and path.suffix in suffixes:
+                      try:
+                          text = path.read_text()
+                      except UnicodeDecodeError:
+                          continue
+                      updated = text
+                      for old, new in replacements:
+                          updated = updated.replace(old, new)
+                      if updated != text:
+                          path.write_text(updated)
+          PY
+
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          p = Path("upstream/wtf-adventure/package.json")
+          data = json.loads(p.read_text())
+          data.setdefault("dependencies", {})["@supabase/supabase-js"] = "2.91.0"
+          p.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n")
+          PY
+
+      - name: Install dependencies and verify static export
+        working-directory: upstream/wtf-adventure
+        run: |
+          npm install
+          npm run build
+
+      - name: Commit prepared source
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add upstream/wtf-adventure
+          if git diff --cached --quiet; then
+            echo "Static hosting preparation already applied."
+            exit 0
+          fi
+          git commit -m "Prepare WTF Adventure for GitHub Pages static export"
+          git push origin HEAD:main
