@@ -189,7 +189,7 @@ export default class Audio {
         break;
       case Module.AudioTypes.SFX:
         if (!this.sfx[name]) {
-          this.parse('/audio/sfx/', name, 4);
+          this.parse('/DungeonOnline/audio/sfx/', name, 4);
         }
 
         if (!this.song) {
@@ -229,7 +229,7 @@ export default class Audio {
       }
 
       if (song.name in this.music && !this.music[song.name]) {
-        this.parse('/audio/music/', song.name, 1);
+        this.parse('/DungeonOnline/audio/music/', song.name, 1);
 
         const music = this.audibles[song.name][0];
 

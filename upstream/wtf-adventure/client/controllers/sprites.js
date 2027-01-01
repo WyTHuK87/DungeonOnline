@@ -40,7 +40,7 @@ export default class Sprites {
      */
     this.loadedSpritesCallback = null;
 
-    $.getJSON('/data/sprites.json', (json) => {
+    $.getJSON('/DungeonOnline/data/sprites.json', (json) => {
       this.loadSpriteData(json);
     });
 

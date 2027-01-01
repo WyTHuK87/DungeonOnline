@@ -1,14 +1,15 @@
 /** @type {import('next').NextConfig} */
 const path = require('path');
 
-/**
- * Next.js configuration object with Sass options
- * @type {import('next').NextConfig}
- */
 const nextConfig = {
-    sassOptions: {
-        includePaths: [path.join(__dirname, 'styles')],
-    }
-}
+  output: 'export',
+  basePath: '/DungeonOnline',
+  assetPrefix: '/DungeonOnline/',
+  trailingSlash: true,
+  images: { unoptimized: true },
+  sassOptions: {
+    includePaths: [path.join(__dirname, 'app/styles')],
+  },
+};
 
-module.exports = nextConfig
+module.exports = nextConfig;

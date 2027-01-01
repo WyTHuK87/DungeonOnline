@@ -1,10 +1,8 @@
 import '@/styles/globals.scss';
 import type { Metadata } from 'next';
-import { Inter } from 'next/font/google';
 import * as config from '@/client/config.json';
 import Providers from '@/client/contexts/providers';
 
-const inter = Inter({ subsets: ['latin'] });
 const { title, description, keywords, developer, url, favicon, twitter } = config;
 
 export const metadata: Metadata = {
@@ -57,8 +55,8 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html lang="en">
-      <body className={inter.className}>
+    <html lang="ru">
+      <body>
         <Providers>
           {children}
         </Providers>

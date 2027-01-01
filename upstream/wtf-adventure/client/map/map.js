@@ -102,7 +102,7 @@ export default class Map {
       log.debug('Map - loadMap() - Parsing map with Ajax...');
 
       $.get(
-        '/data/maps/world_client.json',
+        '/DungeonOnline/data/maps/world_client.json',
         (data) => {
           this.parseMap(data);
           this.loadCollisions();
@@ -136,7 +136,7 @@ export default class Map {
     const scale = this.renderer.getDrawingScale();
 
     if (scale > 2 && !this.tilesets[1]) {
-      this.tilesets.push(await this.loadTileset('/img/3/tilesheet.png'));
+      this.tilesets.push(await this.loadTileset('/DungeonOnline/img/3/tilesheet.png'));
     }
 
     this.renderer.setTileset(this.tilesets[scale - 2]);

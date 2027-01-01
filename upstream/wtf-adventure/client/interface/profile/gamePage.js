@@ -81,6 +81,6 @@ export default class GamePage {
       return '';
     }
 
-    return `url("/img/${scale}/item-${name}.png")`;
+    return `url("/DungeonOnline/img/${scale}/item-${name}.png")`;
   }
 }

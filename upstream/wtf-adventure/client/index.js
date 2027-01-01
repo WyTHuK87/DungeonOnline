@@ -824,7 +824,7 @@ export default class Client {
   hasWorker() {
     log.debug('Client - hasWorker()');
 
-    return !!this.window.Worker;
+    return false;
   }
 
   /**

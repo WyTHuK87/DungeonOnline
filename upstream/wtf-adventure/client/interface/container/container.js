@@ -63,6 +63,6 @@ export default class Container {
    * @return {String}
    */
   getImageFormat(scale, name) {
-    return `url("/img/${scale}/item-${name}.png")`;
+    return `url("/DungeonOnline/img/${scale}/item-${name}.png")`;
   }
 }
