@@ -1,4 +1,4 @@
-name: Prepare WTF Adventure for static hosting # v2: serialized main-branch migration
+name: Prepare WTF Adventure for static hosting # v3: static export after Supabase transport and NPC integration
 
 on:
   push:
