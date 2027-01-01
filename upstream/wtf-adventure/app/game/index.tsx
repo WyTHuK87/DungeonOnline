@@ -3,20 +3,9 @@ import ChatInput from '@/component/chatInput';
 import ChatBar from '@/component/chatBar';
 import WorldBar from '@/component/worldBar';
 import Bubbles from '@/component/bubbles';
-import Hud from '@/component/hud';
-import ButtonBar from '@/component/buttonBar';
-import DropDialog from '@/component/dropDialog';
 import Map from '@/component/map';
-import ProfileDialog from '@/component/profileDialog';
 import SettingsDialog from '@/component/settingsDialog';
-import Inventory from '@/component/inventory';
-import Bank from '@/component/bank';
-import Trade from '@/component/trade';
-import Enchant from '@/component/enchant';
-import AbilitiesBar from '@/component/abilitiesBar';
 import Notifications from '@/component/notifications';
-import PlayerActions from '@/component/playerActions';
-import ActionsDialog from '@/component/actionsDialog';
 import OnlinePlayers from '@/component/onlinePlayers';
 
 const GamePage = () => {
@@ -34,19 +23,8 @@ const GamePage = () => {
                 <WorldBar />
                 <OnlinePlayers />
                 <ChatBar />
-                <Hud />
-                <ButtonBar />
-                <ActionsDialog />
-                <PlayerActions />
-                <DropDialog />
-                <ProfileDialog />
                 <SettingsDialog />
                 <Map />
-                <Inventory />
-                <Bank />
-                <Trade />
-                <Enchant />
-                <AbilitiesBar />
                 <Notifications />
                 <ChatInput />
             </div>
