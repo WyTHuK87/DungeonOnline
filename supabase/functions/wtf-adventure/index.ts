@@ -228,6 +228,28 @@ Deno.serve(async (req) => {
             .limit(100);
           if (npcError) throw npcError;
           send(socket, [4, (npcRows || []).map((row) => Number(row.entity_id))]);
+
+          // Initialize the original client interfaces with server-owned state.
+          // Empty slots are explicit so inventory/profile windows can open safely
+          // while persistent item and quest records are populated in later steps.
+          const emptySlot = () => ({
+            name: null,
+            count: -1,
+            ability: -1,
+            abilityLevel: -1,
+            edible: false,
+            equippable: false,
+          });
+          send(socket, [6, 0, [
+            [null, null, -1, null, -1],
+            [null, null, -1, null, -1],
+            [null, null, -1, null, -1],
+            [null, null, -1, null, -1],
+            [null, null, -1, null, -1],
+          ]]);
+          send(socket, [22, 0, [20, Array.from({ length: 20 }, emptySlot)]]);
+          send(socket, [25, 0, { quests: [], achievements: [] }]);
+
           await sendOnline();
           return;
         }
