@@ -235,7 +235,7 @@ Deno.serve(async (req) => {
         if (!introduced || !ready) return;
 
         if (packet === 5 && Array.isArray(data)) {
-          const ids = data.map((id) => String(id)).filter((id) => /^\\d+$/.test(id));
+          const ids = data.map((id) => String(id)).filter((id) => /^\d+$/.test(id));
           if (ids.length) {
             const { data: entities, error } = await admin.from("adventure_entities")
               .select("entity_id,state")
@@ -250,7 +250,7 @@ Deno.serve(async (req) => {
 
         if (packet === 13 && Array.isArray(data) && Number(data[0]) === 0) {
           const targetId = String(data[1] ?? "");
-          if (!/^\\d+$/.test(targetId)) return;
+          if (!/^\d+$/.test(targetId)) return;
           const { data: npc, error } = await admin.from("adventure_entities")
             .select("state")
             .eq("map_id", player.map_id)
