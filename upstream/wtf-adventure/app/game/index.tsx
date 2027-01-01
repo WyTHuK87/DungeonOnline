@@ -7,10 +7,12 @@ import Map from '@/component/map';
 import SettingsDialog from '@/component/settingsDialog';
 import Notifications from '@/component/notifications';
 import OnlinePlayers from '@/component/onlinePlayers';
+import TelegramBridge from '@/component/telegramBridge';
 
 const GamePage = () => {
     return (
         <div id="container">
+            <TelegramBridge />
             <div id="border">
                 <Bubbles />
                 <div id="canvasLayers">
