@@ -17,6 +17,7 @@ import AbilitiesBar from '@/component/abilitiesBar';
 import Notifications from '@/component/notifications';
 import PlayerActions from '@/component/playerActions';
 import ActionsDialog from '@/component/actionsDialog';
+import OnlinePlayers from '@/component/onlinePlayers';
 
 const GamePage = () => {
     return (
@@ -31,6 +32,7 @@ const GamePage = () => {
                     <Canvas id="textCanvas" />
                 </div>
                 <WorldBar />
+                <OnlinePlayers />
                 <ChatBar />
                 <Hud />
                 <ButtonBar />
