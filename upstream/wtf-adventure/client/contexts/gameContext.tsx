@@ -46,7 +46,7 @@ const GameContextProvider = ({ children }: { children: React.ReactNode }) => {
         newGame.connect();
       } else if (attempts > 120) {
         window.clearInterval(timer);
-        client.sendError(null, 'Не удалось подготовить игровой мир.');
+        client.sendStatus('Не удалось подготовить игровой мир.');
       }
     }, 250);
 
