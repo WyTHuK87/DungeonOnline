@@ -35,21 +35,17 @@ jobs:
             --exclude='*.test.*' \
             --exclude='*.spec.*' \
             /tmp/wtf/WTF-Adventure-main/ upstream/wtf-adventure/
-          cat > upstream/wtf-adventure/IMPORT_NOTES.md <<'EOF'
-# WTF?! Adventure upstream source
-
-Imported from https://github.com/design1online/WTF-Adventure (main).
-
-Preserved upstream client, UI components, public assets, server implementation,
-data, and package manifests for migration.
-
-The upstream runtime expects Node.js + Socket.IO + MySQL. GitHub Pages hosts
-only static files, so production networking and persistence must be migrated
-to Supabase Realtime and trusted Edge Functions before activation.
-
-The existing DungeonOnline app and Supabase data remain untouched until the
-migrated game is build-verified. Upstream license: WTFPL 2.0 (see LICENSE).
-EOF
+          printf '%s\\n' \
+            '# WTF?! Adventure upstream source' \
+            '' \
+            'Imported from https://github.com/design1online/WTF-Adventure (main).' \
+            '' \
+            'Preserved upstream client, UI components, public assets, server implementation, data, and package manifests for migration.' \
+            '' \
+            'The upstream runtime expects Node.js + Socket.IO + MySQL. GitHub Pages hosts only static files, so production networking and persistence must be migrated to Supabase Realtime and trusted Edge Functions before activation.' \
+            '' \
+            'The existing DungeonOnline app and Supabase data remain untouched until the migrated game is build-verified. Upstream license: WTFPL 2.0 (see LICENSE).' \
+            > upstream/wtf-adventure/IMPORT_NOTES.md
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add upstream/wtf-adventure
