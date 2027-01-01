@@ -1,4 +1,4 @@
-name: Prepare WTF Adventure for static hosting # v5: fix game loading timeout type for static export
+name: Prepare WTF Adventure for static hosting # v6: rebuild static export with corrected game loading status
 
 on:
   push:
