@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'supabase/functions/telegram-player/**'
+      - 'supabase/functions/wtf-adventure/**'
       - '.github/workflows/deploy-telegram-backend.yml'
   workflow_dispatch:
 permissions:
@@ -33,3 +34,10 @@ jobs:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_PROJECT_REF: qsasjcaeuqehrnvmtntw
         run: supabase functions deploy telegram-player --project-ref "$SUPABASE_PROJECT_REF" --no-verify-jwt
+
+      - name: Deploy WTF Adventure game backend
+        if: steps.credentials.outputs.available == 'true'
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: qsasjcaeuqehrnvmtntw
+        run: supabase functions deploy wtf-adventure --project-ref "$SUPABASE_PROJECT_REF" --no-verify-jwt
